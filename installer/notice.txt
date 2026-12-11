@@ -1,0 +1,18 @@
+Gallery 1.0.0 - browse your iCloud Photos on Windows
+
+Please read before installing.
+
+WHAT GALLERY DOES
+Gallery shows the photos and videos in your iCloud Photos folder (from iCloud for Windows). It only reads that folder: it never moves, renames or deletes your photos. Faces are found and matched on this PC; nothing about your photos or faces is sent anywhere.
+
+FACE RECOGNITION MODEL
+During installation, Gallery downloads the InsightFace "buffalo_l" face recognition model (about 290 MB) from InsightFace's own release page on GitHub. That model is published by InsightFace for NON-COMMERCIAL RESEARCH USE ONLY. By continuing you confirm you will use it only for personal, non-commercial purposes. You can untick the download on the next screen; face recognition then stays off until you run this installer again.
+
+STREAMING VIDEOS FROM ICLOUD (OPTIONAL)
+Gallery can play videos that are only in iCloud straight from Apple's servers. This uses the same unofficial sign-in route as iCloud.com, which Apple does not publish for other apps and may change at any time. Your Apple Account password goes only to Apple and is never saved; Gallery keeps the signed-in session encrypted by Windows, and only ever reads from iCloud. It requires "Access iCloud Data on the Web" to be on and Advanced Data Protection to be off. You can sign out at any time.
+
+THIRD-PARTY SOFTWARE
+Gallery is built on Electron (MIT licence) and uses ONNX Runtime Web (MIT), exifr (MIT), heic2any (MIT) and heic-to (LGPL-3.0, using libheif). Their licences are included with the app.
+
+NO WARRANTY
+Gallery is provided as is, without warranty of any kind. Your iCloud library is never changed by Gallery, but keep your own backups as usual.

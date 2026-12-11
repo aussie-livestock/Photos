@@ -1,0 +1,1421 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gallery</title>
+<meta name="claude:search" content="A photo library app for Windows that opens a local photos folder, such as the one iCloud for Windows syncs, and shows it as a Years, Months and Days timeline with a sidebar of favourites, videos, Live Photos, screenshots, albums and folders. Photos open in a full-window viewer with a filmstrip, camera info and a slideshow. It resembles a desktop photo library or gallery app and can be installed as a desktop app.">
+<link rel="icon" href="gallery.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: quiet and practical; the person's photos supply all the colour.
+   IDEA: a photo library's contact sheet: a timeline by year, month and day, with folders and albums alongside.
+   PICTURE: their own photos, edge to edge, in tight square tiles; the first photo of each day shown large.
+   COLOUR and TYPE: warm paper or near-black ground, ink, one darkroom-safelight orange accent; Inter Tight titles, Inter text.
+   LAYOUT: sidebar of collections at left, view switcher and search across the top, the scrolling grid fills the rest. */
+:root{color-scheme:light dark;--bg:light-dark(#fbfaf8,#131313);--side:light-dark(#f2f0ec,#1b1b1a);--ink:light-dark(#1c1b19,#ecebe8);--mute:light-dark(#6f6c66,#9b9893);--line:light-dark(#e4e1db,#2c2c2a);--ph:light-dark(#ebe8e3,#242423);--acc:light-dark(#d9431c,#ff6a3d);--accbg:light-dark(#fbe3da,#3b1e15);--card:light-dark(#fff,#1f1f1e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,"Segoe UI",system-ui,sans-serif;overflow:hidden}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.pri,.sec,.sm{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:9px 14px;min-height:40px;font-weight:500}
+.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{display:grid;grid-template-columns:236px minmax(0,1fr);height:100vh}
+#side{background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+.brand{display:flex;align-items:center;gap:10px;padding:18px 18px 10px;font:700 17px "Inter Tight",Inter,sans-serif}
+.brand i{width:26px;height:26px;border-radius:7px;background:linear-gradient(#ffb347,#ff4f2e);position:relative;overflow:hidden}
+.brand i::after{content:"";position:absolute;left:3px;right:3px;bottom:4px;height:11px;background:rgba(60,20,10,.8);clip-path:polygon(0 100%,35% 20%,60% 75%,72% 50%,100% 100%)}
+#nav{flex:1;overflow-y:auto;padding:4px 10px 10px}
+#nav h5{margin:16px 8px 4px;font-size:12px;font-weight:600;color:var(--mute)}
+.ni{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:7px 8px;border-radius:7px;text-align:left;min-height:36px}
+.ni span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ni small{color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
+.ni:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.ni.on{background:var(--accbg);color:var(--acc);font-weight:600}
+.ni.on small{color:inherit}
+.ni.add{color:var(--mute)}
+.nrow{display:flex;align-items:center}
+.nrow .del{border:0;background:none;color:var(--mute);padding:6px;border-radius:6px;opacity:0;width:32px;height:32px}
+.nrow:hover .del,.nrow .del:focus-visible{opacity:1}
+#foot{border-top:1px solid var(--line);padding:12px 14px 14px;font-size:13px}
+#foot .src{display:flex;gap:8px;align-items:center;margin:0 0 4px;color:var(--mute)}
+#foot .src span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#fstat{margin:0 0 8px;color:var(--acc);min-height:0}
+#fstat:empty{display:none}
+.fb{display:flex;flex-wrap:wrap;gap:6px}
+.sm{padding:5px 10px;min-height:32px;font-size:13px}
+.fine{color:var(--mute);font-size:13px}
+</style>
+<div id="app">
+<aside id="side" aria-label="Collections">
+  <div class="brand"><i aria-hidden="true"></i>Gallery</div>
+  <nav id="nav"></nav>
+  <div id="foot"></div>
+</aside>
+<style>
+main{display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden;position:relative}
+#bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:14px max(2vw,14px) 12px;border-bottom:1px solid var(--line)}
+#menu{display:none;border:0;background:none;padding:8px;border-radius:8px}
+.ttl{flex:1 1 220px}
+.ttl h1{margin:0;font:700 26px/1.1 "Inter Tight",Inter,sans-serif;letter-spacing:-.01em;text-wrap:balance}
+.ttl p{margin:2px 0 0;color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
+.seg{display:flex;background:color-mix(in srgb,var(--ink) 7%,transparent);border-radius:9px;padding:3px}
+.seg button{border:0;background:none;padding:6px 12px;border-radius:7px;font-size:14px;font-weight:500;color:var(--mute);min-height:34px}
+.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.sch{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);border-radius:9px;padding:0 10px;color:var(--mute)}
+.sch input{border:0;background:none;outline:0;width:200px;height:38px;font-size:16px;color:var(--ink)}
+#zoomw{display:flex;align-items:center;gap:6px;color:var(--mute)}
+#zoom{width:96px;accent-color:var(--acc)}
+#selbtn{border:1px solid var(--line);background:var(--card);border-radius:9px;padding:6px 12px;min-height:38px;font-weight:500}
+#selbtn.on{background:var(--acc);border-color:var(--acc);color:#fff}
+body[data-view=years] #zoomw,body[data-view=months] #zoomw{visibility:hidden}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:18px 14px;margin:6px 0 26px}
+.pc{display:flex;flex-direction:column;align-items:center;gap:4px;border:0;background:none;padding:6px;border-radius:12px;text-align:center}
+.pc:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.pc b{font-weight:600;font-size:14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pc small{color:var(--mute);font-size:12px}
+.fc{display:block;width:104px;height:104px;border-radius:50%;background:var(--ph) center/cover no-repeat;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.fc.sm{width:26px;height:26px;box-shadow:none}
+.rv .rvb,.gq .rvb{display:flex;gap:6px}
+.fcb{border:0;background:none;padding:0;border-radius:50%}
+.revbar{display:block;width:100%;text-align:left;border:0;background:var(--accbg);color:var(--ink);border-radius:10px;padding:12px 14px;font-weight:600;margin:12px 0 4px;min-height:44px}
+.ptools{display:flex;gap:8px;margin:12px 0 4px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #333;background:#1b1b1b;color:#eee;border-radius:999px;padding:3px 10px 3px 3px;font-size:13px;min-height:32px}
+.chip.un{color:#a6a39e}
+#facestat{margin:0 0 8px;color:var(--mute)}
+#facestat:empty{display:none}
+#reconn{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 12px;border-radius:9px;background:var(--accbg);font-size:14px}
+#reconn[hidden]{display:none}
+#scroll{overflow-y:auto;overflow-x:hidden;padding:6px max(2vw,14px) 90px}
+#view{--tile:176px}
+</style>
+<main>
+  <header id="bar">
+    <button id="menu" aria-label="Show collections"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <div class="ttl"><h1 id="ttl">Gallery</h1><p id="sub"></p></div>
+    <div class="seg" role="tablist" aria-label="View">
+      <button data-v="years">Years</button><button data-v="months">Months</button><button data-v="days">Days</button><button data-v="all">All Photos</button>
+    </div>
+    <label class="sch"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" type="search" placeholder="Month, year or file name" aria-label="Search photos"></label>
+    <label id="zoomw" title="Tile size"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="6" height="6" rx="1"/></svg><input id="zoom" type="range" min="0" max="6" step="1" aria-label="Tile size"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/></svg></label>
+    <button id="selbtn">Select</button>
+    <div id="reconn" hidden><span>Showing your saved library. Connect your Photos folder to see new photos and full-size images.</span><button class="pri sm" data-act="reopen">Connect folder</button></div>
+  </header>
+<style>
+section{margin-bottom:22px}
+.day{content-visibility:auto;contain-intrinsic-size:auto 520px}
+.mon{content-visibility:auto;contain-intrinsic-size:auto 900px}
+h3{display:flex;align-items:baseline;gap:10px;margin:18px 0 8px;font:600 17px "Inter Tight",Inter,sans-serif}
+h3 small,h2 small{font:400 13px Inter,sans-serif;color:var(--mute)}
+h3.sticky{position:sticky;top:-6px;z-index:2;margin:0;padding:12px 0 8px;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(8px)}
+h2{font:700 30px/1.1 "Inter Tight",Inter,sans-serif;margin:22px 0 12px}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--tile),45vw),1fr));gap:3px;grid-auto-flow:dense}
+.t{position:relative;display:block;aspect-ratio:1;border:0;padding:0;background:var(--ph);overflow:hidden;border-radius:3px}
+.t img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .25s}
+.t img.ok{opacity:1}
+.t.big{grid-column:span 2;grid-row:span 2}
+.t:hover img{filter:brightness(1.06)}
+.bd{position:absolute;right:6px;bottom:6px;z-index:1;background:rgba(0,0,0,.55);color:#fff;font-size:11px;font-weight:600;padding:2px 6px;border-radius:5px;font-variant-numeric:tabular-nums}
+.hf{position:absolute;left:6px;bottom:5px;z-index:1;color:#fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
+.hf svg{width:15px;height:15px;fill:currentColor;stroke:none}
+.ck{position:absolute;top:7px;left:7px;z-index:1;width:22px;height:22px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.2);opacity:0;box-shadow:0 0 3px rgba(0,0,0,.4)}
+body.selmode .t .ck,.t:hover .ck{opacity:1}
+.t.on{outline:3px solid var(--acc);outline-offset:-3px}
+.t.on .ck{background:var(--acc) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12l4 4 8-8' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/14px no-repeat;border-color:var(--acc);opacity:1}
+.t.vx::after{content:"";position:absolute;inset:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='11' fill='rgba(0,0,0,.35)'/%3E%3Cpath d='M10 8l6 4-6 4z' fill='white'/%3E%3C/svg%3E") center/40px no-repeat}
+.t.x::after{content:"No preview";position:absolute;inset:0;display:grid;place-items:center;font-size:12px;color:var(--mute)}
+.cards{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+.cards.yrs{grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));margin-top:16px}
+.card{position:relative;border:0;padding:0;border-radius:12px;overflow:hidden;aspect-ratio:4/3;background:var(--ph);text-align:left;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.yrs .card{aspect-ratio:16/10}
+.card .t{position:absolute;inset:0;aspect-ratio:auto;border-radius:0}
+.card:hover .t img{transform:scale(1.03)}
+.card .t img{transition:opacity .25s,transform .4s}
+.lab{position:absolute;left:0;right:0;bottom:0;z-index:1;padding:28px 14px 12px;background:linear-gradient(transparent,rgba(0,0,0,.62));color:#fff;display:flex;flex-direction:column}
+.lab b{font:700 22px/1.1 "Inter Tight",Inter,sans-serif}
+.yrs .lab b{font-size:38px}
+.lab small{opacity:.85;font-size:13px}
+.none{max-width:520px;margin:12vh auto;text-align:center;color:var(--mute)}
+.none h3{display:block;color:var(--ink);font-size:20px}
+.busy{display:grid;place-items:center;gap:10px;margin-top:20vh;color:var(--mute)}
+.spin{width:34px;height:34px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--acc);animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(1turn)}}
+</style>
+<style>
+.ob{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(24px,5vw,64px);align-items:center;max-width:1080px;margin:clamp(20px,6vh,70px) auto}
+.obart{position:relative;aspect-ratio:1;max-width:420px;width:100%;justify-self:center}
+.obart i{position:absolute;width:58%;aspect-ratio:4/5;border-radius:10px;border:8px solid var(--card);box-shadow:0 18px 40px rgba(0,0,0,.18)}
+.obart .p1{left:4%;top:16%;rotate:-9deg;background:linear-gradient(160deg,#2a4a7a 0%,#e88a4f 62%,#f7c66b 100%)}
+.obart .p2{left:38%;top:8%;rotate:7deg;background:radial-gradient(circle at 70% 25%,#fff3c2 0 10%,transparent 11%),linear-gradient(#7fc4d9 0 55%,#2e7c8c 55% 100%)}
+.obart .p3{left:22%;top:34%;rotate:-1deg;background:radial-gradient(ellipse at 30% 80%,#2f6b3a 0 30%,transparent 31%),radial-gradient(ellipse at 75% 70%,#4c8f4f 0 28%,transparent 29%),linear-gradient(#d8e8c8,#9cc28c)}
+.obtxt h2{font-size:clamp(30px,4vw,44px);margin:0 0 10px}
+.obtxt>p{max-width:56ch}
+.pathf label{display:block;font-weight:600;margin:18px 0 6px}
+.prow{display:flex;gap:8px;flex-wrap:wrap}
+.prow input{flex:1 1 260px;height:44px;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:0 12px;font-size:16px}
+.link{border:0;background:none;color:var(--acc);padding:8px 0;font-weight:500;min-height:40px}
+.obbtns{display:flex;flex-wrap:wrap;gap:10px;margin:20px 0 8px}
+.obbtns .pri,.obbtns .sec,.prow .pri{min-height:44px;padding:10px 18px}
+.err{color:var(--acc);font-weight:500}
+.tip{margin-top:22px;padding:12px 14px;border-left:3px solid var(--acc);background:var(--accbg);border-radius:0 8px 8px 0;font-size:14px}
+@media(max-width:760px){.ob{grid-template-columns:1fr}.obart{max-width:260px}}
+</style>
+  <div id="scroll"><div id="view"></div></div>
+<style>
+#selbar{position:absolute;left:50%;bottom:18px;translate:-50% 0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 8px 8px 16px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.18);max-width:calc(100% - 24px)}
+#selbar[hidden]{display:none}
+#selbar b{margin-right:6px;font-variant-numeric:tabular-nums}
+#selbar button{border:0;background:color-mix(in srgb,var(--ink) 7%,transparent);border-radius:8px;padding:7px 12px;min-height:36px;font-weight:500}
+#selbar button.pri{background:var(--acc);color:#fff}
+</style>
+  <div id="selbar" hidden></div>
+</main>
+</div>
+<style>
+#vw{position:fixed;inset:0;z-index:20;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:#0c0c0c;color:#eee;outline:0}
+#vw[hidden]{display:none}
+.vtop{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 14px}
+.vmeta{flex:1 1 200px;display:flex;flex-direction:column}
+.vmeta b{font:600 16px "Inter Tight",Inter,sans-serif}
+.vmeta small{color:#a6a39e;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.vacts{display:flex;flex-wrap:wrap;gap:4px}
+.vb{display:inline-flex;align-items:center;gap:6px;border:0;background:rgba(255,255,255,.08);color:#eee;border-radius:8px;padding:7px 11px;min-height:38px;font-size:14px}
+.vb:hover{background:rgba(255,255,255,.16)}
+.vb.on{color:#ff7a52}
+#vfav.on svg{fill:currentColor}
+.vb[hidden]{display:none}
+.vmain{display:grid;grid-template-columns:minmax(0,1fr) auto;min-height:0}
+.vstage{position:relative;overflow:hidden;touch-action:pan-y}
+#vimg,#vvid{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#vimg[hidden],#vvid[hidden]{display:none}
+#vmsg{position:absolute;left:50%;bottom:16px;translate:-50% 0;margin:0;background:rgba(0,0,0,.7);padding:6px 12px;border-radius:8px;font-size:13px;z-index:2}
+#vmsg:empty{display:none}
+#vprog{position:absolute;left:50%;top:50%;translate:-50% -50%;z-index:3;width:min(380px,80%);background:rgba(0,0,0,.75);padding:16px 18px;border-radius:12px;text-align:center;font-size:14px}
+#vprog[hidden]{display:none}
+#vprog .bar{height:6px;background:rgba(255,255,255,.15);border-radius:3px;overflow:hidden;margin-bottom:10px}
+#vprog i{display:block;height:100%;width:0;background:#ff7a52;transition:width .2s}
+#vprog.ind i{width:35%!important;animation:ind 1.2s ease-in-out infinite}
+@keyframes ind{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
+.vnav{position:absolute;top:50%;translate:0 -50%;z-index:2;width:48px;height:64px;border:0;border-radius:10px;background:rgba(0,0,0,.35);color:#fff;display:grid;place-items:center}
+.vnav svg{width:26px;height:26px}
+.vnav.prev{left:10px}.vnav.next{right:10px}
+#vinfo{width:300px;overflow-y:auto;padding:4px 18px 18px;border-left:1px solid #262626;font-size:14px}
+#vinfo[hidden]{display:none}
+#vinfo h4{font:600 16px "Inter Tight",Inter,sans-serif;margin:10px 0}
+#vinfo dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;margin:0}
+#vinfo dt{color:#a6a39e}
+#vinfo dd{margin:0;overflow-wrap:anywhere}
+#vinfo a{color:#ff8a66}
+#vinfo small{display:block;color:#a6a39e}
+.strip{display:flex;gap:3px;overflow-x:auto;padding:8px 14px 12px;scrollbar-width:thin}
+.strip .t{flex:none;width:58px;height:58px;aspect-ratio:auto;background:#222;opacity:.6}
+.strip .t.cur{opacity:1;outline:2px solid #ff7a52;outline-offset:-2px}
+@media(max-width:760px){#vinfo{position:absolute;right:0;top:0;bottom:0;background:#141414;z-index:3;width:min(300px,85vw)}.vb .tx{display:none}}
+</style>
+<div id="vw" hidden tabindex="-1" role="dialog" aria-label="Photo viewer">
+  <div class="vtop">
+    <button class="vb" id="vclose" aria-label="Back to library"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span class="tx">Library</span></button>
+    <div class="vmeta"><b id="vdate"></b><small><span id="vname"></span> · <span id="vcount"></span></small></div>
+    <div class="vacts">
+      <button class="vb" id="vlive" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="9.5" stroke-dasharray="1.5 2.5"/></svg><span class="tx">Live</span></button>
+      <button class="vb" id="vfav" aria-label="Favourite (F)" title="Favourite (F)"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6a5 5 0 0 1 9.2 5C19 15.6 12 20 12 20z"/></svg></button>
+      <button class="vb" id="vplay" title="Slideshow (Space)"><svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg><span class="tx">Slideshow</span></button>
+      <button class="vb" id="vinf" title="Info (I)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg><span class="tx">Info</span></button>
+      <button class="vb" id="vopen" hidden><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg><span class="tx">Open in default app</span></button>
+      <button class="vb" id="vfolder" hidden><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="tx">Show in folder</span></button>
+    </div>
+  </div>
+  <div class="vmain">
+    <div class="vstage" id="vstage">
+      <img id="vimg" alt="">
+      <video id="vvid" controls playsinline hidden></video>
+      <p id="vmsg"></p>
+      <div id="vprog" hidden role="status"><div class="bar"><i></i></div><span></span></div>
+      <button class="vnav prev" id="vprev" aria-label="Previous photo"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button class="vnav next" id="vnext" aria-label="Next photo"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+    <aside id="vinfo" hidden></aside>
+  </div>
+  <div class="strip" id="vstrip"></div>
+</div>
+<style>
+#dlg{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px}
+#dlg[hidden]{display:none}
+.dbox{background:var(--card);color:var(--ink);border-radius:14px;padding:20px;width:min(380px,100%);box-shadow:0 20px 50px rgba(0,0,0,.3);display:flex;flex-direction:column;gap:8px}
+.dbox h4{margin:0 0 4px;font:600 18px "Inter Tight",Inter,sans-serif}
+.dbox p{margin:0;color:var(--mute)}
+.dbox .opt{text-align:left;border:1px solid var(--line);background:none;border-radius:8px;padding:9px 12px;min-height:40px}
+.dbox form{display:flex;flex-direction:column;gap:8px}
+.dbox input{height:42px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--bg);font-size:16px}
+.dbox .row{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+.dbox.wide{width:min(440px,100%)}.dbox .err{color:var(--acc);margin:0}.dbox .err:empty{display:none}.dbox ol{margin:0;padding-left:20px;color:var(--mute)}.dbox .fine{font-size:13px}.dbox .link{background:none;border:0;color:var(--acc);padding:0;text-align:left;text-decoration:underline;min-height:0}.dbox input.code{letter-spacing:.4em;text-align:center;font-size:22px}
+.ghost{border:0;background:none;color:var(--mute);min-height:40px;padding:8px 12px}
+#toast{position:fixed;left:50%;bottom:24px;translate:-50% 0;z-index:50;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;max-width:calc(100% - 32px);opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+@media(max-width:760px){
+  #app{grid-template-columns:minmax(0,1fr)}
+  #side{position:fixed;left:0;top:0;bottom:0;width:min(280px,85vw);z-index:15;translate:-100% 0;transition:translate .2s;box-shadow:0 0 40px rgba(0,0,0,.3)}
+  body.side #side{translate:0 0}
+  #menu{display:grid}
+  .sch input{width:100%}.sch{flex:1 1 100%;order:5}
+  .ttl h1{font-size:22px}
+  .t.big{grid-column:span 2;grid-row:span 2}
+}
+</style>
+<div id="dlg" hidden></div>
+<div id="toast" role="status"></div>
+<input id="pick" type="file" webkitdirectory multiple hidden>
+
+<script src="exifr.umd.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const IMG=['jpg','jpeg','png','heic','heif','gif','webp','bmp'],VID=['mov','mp4','m4v'];
+const MIME={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',heic:'image/heic',heif:'image/heif',gif:'image/gif',webp:'image/webp',bmp:'image/bmp',mov:'video/quicktime',mp4:'video/mp4',m4v:'video/mp4'};
+const extOf=n=>{const m=/\.([a-z0-9]+)$/i.exec(n);return m?m[1].toLowerCase():''};
+const kindOf=n=>{const e=extOf(n);return IMG.includes(e)?'photo':VID.includes(e)?'video':null};
+const isHeic=it=>it.ext==='heic'||it.ext==='heif';
+const ls=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}};
+const lss=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const nf=new Intl.NumberFormat();
+const fDay=new Intl.DateTimeFormat(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const fMon=new Intl.DateTimeFormat(undefined,{month:'long',year:'numeric'});
+const fMonS=new Intl.DateTimeFormat(undefined,{month:'long'});
+const fFull=new Intl.DateTimeFormat(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});
+const pad=n=>String(n).padStart(2,'0');
+const dk=t=>{const d=new Date(t);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
+const mk=t=>{const d=new Date(t);return `${d.getFullYear()}-${pad(d.getMonth()+1)}`};
+const yk=t=>String(new Date(t).getFullYear());
+const fmtDur=s=>{s=Math.round(s||0);return `${Math.floor(s/60)}:${pad(s%60)}`};
+const fmtSize=b=>b>=1e9?(b/1e9).toFixed(2)+' GB':b>=1e6?(b/1e6).toFixed(1)+' MB':Math.max(1,Math.round(b/1e3))+' KB';
+const ZOOM=[84,110,140,176,220,280,360];
+const IC={people:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.3c2.6.2 4.4 1.9 5 4.7"/>',lib:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',fav:'<path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6a5 5 0 0 1 9.2 5C19 15.6 12 20 12 20z"/>',recent:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',video:'<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/>',live:'<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="9.5" stroke-dasharray="1.5 2.5"/>',shots:'<path d="M7 3v14h14M3 7h14v14"/>',album:'<rect x="4" y="7" width="16" height="13" rx="2"/><path d="M7 4h10"/>',folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',plus:'<path d="M12 5v14M5 12h14"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',play:'<path d="M7 5l12 7-12 7z"/>',pause:'<path d="M8 5v14M16 5v14"/>'};
+const ic=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
+const HF=`<span class="hf">${ic('fav')}</span>`;
+const COLL={all:['Library',()=>true],fav:['Favourites',it=>S.favs.has(it.rel)],recent:['Recently added',it=>it.t0>=Date.now()-30*864e5],video:['Videos',it=>it.kind==='video'],live:['Live Photos',it=>!!it.live],shots:['Screenshots',it=>it.ext==='png'||/screen ?shot/i.test(it.name)]};
+
+const S={raw:[],items:[],view:ls('gal.view','days'),coll:{t:'lib',id:'all'},q:'',zoom:ls('gal.zoom',3),sel:new Set(),selMode:false,mode:'files',root:'',rootLabel:'',favs:new Set(ls('gal.favs',[])),albums:ls('gal.albums',{}),list:[],meta:new Map(),broken:new Set(),why:new Map(),busy:'',err:'',installState:'unavailable',perm:'prompt',dirty:false,fstat:'',needRender:false};
+if(!['years','months','days','all'].includes(S.view))S.view='days';
+if(!(S.zoom>=0&&S.zoom<=6))S.zoom=3;
+if(!S.albums||typeof S.albums!=='object')S.albums={};
+let D=null;
+
+/* ---------- storage ---------- */
+let dbp=null;
+function db(){if(!dbp)dbp=new Promise(res=>{try{const r=indexedDB.open('icloud-gallery',3);r.onupgradeneeded=()=>{for(const n of ['thumbs','meta','app','faces','facescan'])if(!r.result.objectStoreNames.contains(n))r.result.createObjectStore(n)};r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch{res(null)}});return dbp}
+async function idb(store,mode,fn){const d=await db();if(!d)return null;return new Promise(res=>{try{const tx=d.transaction(store,mode);const r=fn(tx.objectStore(store));tx.oncomplete=()=>res(r&&r.result);tx.onerror=()=>res(null);tx.onabort=()=>res(null)}catch{res(null)}})}
+const iget=(s,k)=>idb(s,'readonly',o=>o.get(k));
+const iput=(s,k,v)=>idb(s,'readwrite',o=>o.put(v,k));
+const idelk=(s,k)=>idb(s,'readwrite',o=>o.delete(k));
+const iclr=s=>idb(s,'readwrite',o=>o.clear());
+async function iall(store){const d=await db();const m=new Map();if(!d)return m;return new Promise(res=>{try{const r=d.transaction(store).objectStore(store).openCursor();r.onsuccess=()=>{const c=r.result;if(c){m.set(c.key,c.value);c.continue()}else res(m)};r.onerror=()=>res(m)}catch{res(m)}})}
+
+/* ---------- loading a library ---------- */
+function mkItem(name,rel,size,t0,src){const dir=rel.includes('/')?rel.slice(0,rel.lastIndexOf('/')):'';const ext=extOf(name);return{name,rel,dir,size,t0:t0||0,t:t0||0,ext,kind:kindOf(name),src,k:rel+'|'+size}}
+function build(raw,keep){
+  S.all=raw;for(const f of raw)f.live=null;const top=keep?$('#scroll').scrollTop:0;
+  const base=f=>f.dir+'/'+f.name.replace(/\.[^.]+$/,'').toLowerCase();
+  const movs=new Map();for(const f of raw)if(f.ext==='mov')movs.set(base(f),f);
+  const used=new Set();
+  for(const f of raw)if(f.kind==='photo'){const m=movs.get(base(f));if(m){f.live=m;used.add(m)}}
+  S.raw=raw.filter(f=>!used.has(f));S.broken.clear();S.why.clear();
+  rebuild();if(keep)$('#scroll').scrollTop=top;
+}
+function rebuild(){
+  for(const f of S.raw){const m=S.meta.get(f.k);f.t=m&&m.d?m.d:f.t0;f.dur=m&&m.dur;f._h=null}
+  S.raw.sort((a,b)=>b.t-a.t);
+  S.items=S.raw;S.items.forEach((it,i)=>it.i=i);
+  S.sel.clear();S.dirty=false;updSel();renderNav();render();
+  if(HOST)faceLoad().then(()=>{renderNav();faceFoot();if(F.cleanup){F.cleanup=false;scheduleRematch()}setTimeout(faceRun,3000)});
+}
+async function scanFs(root){
+  const files=[],dirs=[root];
+  while(dirs.length){
+    const batch=dirs.splice(0,6);
+    const res=await Promise.all(batch.map(d=>D.fs.readdir(d).then(e=>[d,e],()=>[d,[]])));
+    for(const [d,ents] of res)for(const e of ents){const n=e.name;if(n[0]==='.'||/^desktop\.ini$/i.test(n)||n.startsWith('~$'))continue;const p=d+'/'+n;if(e.isDirectory)dirs.push(p);else if(!e.isSymbolicLink&&kindOf(n))files.push(p)}
+    busy(`Looking through your folders… ${nf.format(files.length)} found`);
+  }
+  const raw=[];
+  for(let j=0;j<files.length;j+=64){
+    const part=files.slice(j,j+64);
+    const st=await Promise.all(part.map(p=>D.fs.stat(p).catch(()=>null)));
+    part.forEach((p,x)=>{const s=st[x];if(!s)return;const rel=p.slice(root.length+1);raw.push(mkItem(rel.split('/').pop(),rel,s.size,s.mtimeMs,{path:p}))});
+    busy(`Reading file details… ${nf.format(Math.min(j+64,files.length))} of ${nf.format(files.length)}`);
+  }
+  return raw;
+}
+function errText(e){const m=String(e&&e.message||e);if(/^EPERM/.test(m))return 'Gallery needs your permission to read files. Choose Allow when Claude asks, or turn it on in the app’s Permissions.';if(/^ENOSYS/.test(m))return 'Reading files is turned off on this computer or by your organisation.';if(/^ENOENT/.test(m))return 'That folder doesn’t exist.';return 'Something went wrong: '+m}
+async function openRoot(path){
+  const root=String(path||'').trim().replace(/\\/g,'/').replace(/\/+$/,'');
+  if(!root||!D||!D.fs)return;
+  busy('Opening your library…');
+  try{
+    if(!(await D.fs.exists(root))){S.err=`There’s no folder at ${root}. Try “Find my iCloud Photos folder”.`;busy('');return}
+    S.meta=await iall('meta');
+    const raw=await scanFs(root);
+    S.root=root;S.rootLabel=root.replace(/^~\//,'');lss('gal.root',root);S.err='';S.busy='';
+    build(raw);
+    if(!raw.length)toast('No photos or videos in that folder yet. iCloud may still be syncing.');
+  }catch(e){S.err=errText(e);try{S.perm=await D.permissions.state('full-access')}catch{}busy('')}
+}
+$('#pick').addEventListener('change',async e=>{
+  const fl=[...e.target.files];e.target.value='';
+  if(!fl.length)return;
+  busy('Opening your library…');
+  const raw=[];let label='';
+  for(const f of fl){if(!kindOf(f.name))continue;const wr=f.webkitRelativePath||f.name;const parts=wr.split('/');label=label||parts[0];const rel=parts.length>1?parts.slice(1).join('/'):wr;raw.push(mkItem(f.name,rel,f.size,f.lastModified,{file:f}))}
+  S.meta=await iall('meta');S.root='';S.granted=true;S.rootLabel=label||'Chosen folder';S.err='';S.busy='';
+  build(raw);
+  if(!raw.length)toast('That folder has no photos or videos.');
+});
+const HOST=window.galleryHost||null;
+const FSA=!HOST&&typeof window.showDirectoryPicker==='function';
+async function scanHandle(h){
+  const files=[];
+  async function walk(dir,pre){for await(const [n,e] of dir.entries()){if(n[0]==='.'||/^desktop\.ini$/i.test(n))continue;if(e.kind==='directory')await walk(e,pre+n+'/');else if(kindOf(n))files.push([pre+n,e])}busy(`Looking through your folders… ${nf.format(files.length)} found`)}
+  await walk(h,'');
+  const raw=[];
+  for(let j=0;j<files.length;j+=64){const part=files.slice(j,j+64);const fs=await Promise.all(part.map(([,e])=>e.getFile().catch(()=>null)));part.forEach(([rel],x)=>{const f=fs[x];if(f)raw.push(mkItem(rel.split('/').pop(),rel,f.size,f.lastModified,{file:f,fh:part[x][1]}))});busy(`Reading file details… ${nf.format(Math.min(j+64,files.length))} of ${nf.format(files.length)}`)}
+  return raw;
+}
+async function loadHandle(h){
+  busy('Opening your library…');
+  try{S.meta=await iall('meta');const raw=await scanHandle(h);S.handle=h;S.granted=true;S.pending=null;S.rootLabel=h.name;S.err='';S.busy='';dirCache.clear();build(raw);saveLib();$('#reconn').hidden=true;if(!raw.length)toast('No photos or videos in that folder yet. iCloud may still be syncing.')}
+  catch(e){S.err='Couldn’t read that folder: '+(e&&e.message||e);busy('')}
+}
+function saveLib(){const key=HOST?S.root:S.handle&&S.handle.name;if(!key||!S.all)return;iput('app','lib',{root:key,at:Date.now(),items:S.all.map(f=>[f.rel,f.size,f.t0])})}
+let pendingAll=null;
+async function refresh(){
+  const h=S.handle;if(!h||!S.granted)return;
+  foot('Checking for new photos…');
+  try{
+    const seen=new Map();
+    async function walk(dir,pre){for await(const [n,e] of dir.entries()){if(n[0]==='.'||/^desktop\.ini$/i.test(n))continue;if(e.kind==='directory')await walk(e,pre+n+'/');else if(kindOf(n))seen.set(pre+n,e)}}
+    await walk(h,'');
+    const known=new Map(S.all.map(f=>[f.rel,f]));
+    const added=[];for(const [rel,e] of seen){const k=known.get(rel);if(k)k.src.fh=e;else added.push([rel,e])}
+    const removed=new Set(S.all.filter(f=>!seen.has(f.rel)));
+    const nw=[];
+    for(let j=0;j<added.length;j+=64){const part=added.slice(j,j+64);const fs=await Promise.all(part.map(([,e])=>e.getFile().catch(()=>null)));part.forEach(([rel,e],x)=>{const f=fs[x];if(f)nw.push(mkItem(rel.split('/').pop(),rel,f.size,f.lastModified,{file:f,fh:e}))});foot(`Adding new photos… ${nf.format(Math.min(j+64,added.length))} of ${nf.format(added.length)}`)}
+    foot('');
+    if(nw.length||removed.size){
+      const all=S.all.filter(f=>!removed.has(f)).concat(nw);
+      const apply=()=>{build(all,true);saveLib();toast([nw.length&&`${nf.format(nw.length)} new`,removed.size&&`${nf.format(removed.size)} removed`].filter(Boolean).join(', '))};
+      if($('#vw').hidden)apply();else pendingAll=apply;
+    }else toast('Library is up to date');
+  }catch(e){foot('');toast('Couldn’t check for new photos: '+(e&&e.message||e))}
+}
+async function grant(){const h=S.handle||S.pending;if(!h)return false;try{if(await h.requestPermission({mode:'read'})==='granted'){S.granted=true;$('#reconn').hidden=true;return true}}catch{}return false}
+async function nativeScan(){
+  busy('Reading your library…');
+  try{
+    S.meta=await iall('meta');
+    const list=await HOST.scan(n=>busy(`Looking through your folders… ${nf.format(n)} found`));
+    S.busy='';S.err='';build(list.map(([rel,size,t0])=>mkItem(rel.split('/').pop(),rel,size,t0,{})));saveLib();
+    if(!list.length)toast('No photos or videos in that folder yet. iCloud may still be syncing.');
+  }catch(e){S.err='Couldn’t read your library: '+(e&&e.message||e);busy('')}
+}
+async function nativeRefresh(){
+  foot('Checking for new photos…');
+  try{
+    const list=await HOST.scan();foot('');
+    const now=new Set(list.map(([rel,size])=>rel+'|'+size)),was=new Set(S.all.map(f=>f.k));
+    let added=0,removed=0;for(const k of now)if(!was.has(k))added++;for(const k of was)if(!now.has(k))removed++;
+    if(!added&&!removed){toast('Library is up to date');return}
+    const apply=()=>{build(list.map(([rel,size,t0])=>mkItem(rel.split('/').pop(),rel,size,t0,{})),true);saveLib();toast([added&&`${nf.format(added)} new`,removed&&`${nf.format(removed)} removed`].filter(Boolean).join(', '))};
+    if($('#vw').hidden)apply();else pendingAll=apply;
+  }catch(e){foot('');toast('Couldn’t check for new photos: '+(e&&e.message||e))}
+}
+async function nativeStart(){
+  // First run: offer iCloud video streaming once, after the library has had a moment to open.
+  if(HOST.icloud)HOST.icloud.status().then(x=>{S.ic=x&&!x.error?x:null;renderNav();if(S.ic&&!S.ic.signedIn&&!ls('gal.icOffered',false)){lss('gal.icOffered',true);setTimeout(()=>{if($('#dlg').hidden)icloudDialog()},4000)}}).catch(()=>{});
+  const r=await HOST.getRoot();S.mode='native';S.granted=true;
+  if(!r||!r.root){render();return}
+  S.root=r.root;S.disk=r.root;S.rootLabel=r.root;
+  const lib=await iget('app','lib');
+  if(lib&&Array.isArray(lib.items)&&lib.items.length&&lib.root===r.root){
+    S.meta=await iall('meta');
+    build(lib.items.map(([rel,size,t0])=>mkItem(rel.split('/').pop(),rel,size,t0,{})));
+    nativeRefresh();
+  }else nativeScan();
+}
+/* ---------- streaming videos from iCloud ---------- */
+// Signs in to iCloud the way iCloud.com does, so videos that are only in iCloud can play straight
+// away instead of waiting for iCloud for Windows to download them. Only the session is kept
+// (encrypted by Windows); the password is never stored.
+function icBox(html){const d=$('#dlg');d.innerHTML=`<div class="dbox wide" role="dialog" aria-modal="true">${html}</div>`;d.hidden=false;setTimeout(()=>{const x=d.querySelector('input,button.pri');x&&x.focus()});return d.firstElementChild}
+function icClose(){const d=$('#dlg');d.hidden=true;d.innerHTML='';document.removeEventListener('keydown',icKey,true)}
+function icKey(e){if(e.key==='Escape'){e.stopPropagation();icClose()}}
+async function icloudDialog(){
+  document.addEventListener('keydown',icKey,true);
+  const st=await HOST.icloud.status();S.ic=st&&!st.error?st:null;
+  if(S.ic&&S.ic.signedIn){
+    const b=icBox(`<h4>Streaming videos from iCloud</h4><p>Signed in as ${esc(S.ic.account)}. Videos that are only in iCloud play straight from Apple’s servers.</p><p class="fine">${S.ic.videos?`${nf.format(S.ic.videos)} videos listed${S.ic.indexedAt?' · updated '+new Date(S.ic.indexedAt).toLocaleString():''}.`:'Your videos haven’t been listed yet.'}</p><p class="err" id="icerr"></p><div class="row"><button class="ghost" data-x="out">Sign out</button><button class="ghost" data-x="idx">Update list</button><button class="pri" data-x="close">Done</button></div>`);
+    b.onclick=async e=>{const x=e.target.closest('[data-x]');if(!x)return;
+      if(x.dataset.x==='close')icClose();
+      else if(x.dataset.x==='out'){await HOST.icloud.signOut();S.ic=null;icClose();renderNav();toast('Signed out of iCloud streaming')}
+      else if(x.dataset.x==='idx'){x.disabled=true;HOST.icloud.onIndex(n=>{if(n>=0)x.textContent=`Listing… ${nf.format(n)}`});const r=await HOST.icloud.index();x.disabled=false;x.textContent='Update list';if(r.error)$('#icerr').textContent=r.error;else{S.ic.videos=r.videos;toast(`${nf.format(r.videos)} iCloud videos listed`)}}};
+    $('#dlg').onclick=e=>{if(e.target===$('#dlg'))icClose()};
+    return;
+  }
+  const b=icBox(`<h4>Stream videos from iCloud</h4><p>Sign in with your Apple Account so videos that are only in iCloud play straight away, the way they do on iCloud.com.</p>
+    <ol class="fine"><li>On your iPhone: Settings → your name → iCloud → turn on <b>Access iCloud Data on the Web</b>.</li><li><b>Advanced Data Protection</b> must be off.</li></ol>
+    <form id="icf"><input id="icacct" type="email" autocomplete="username" placeholder="Apple Account email" value="${esc(ls('gal.icAcct',''))}" aria-label="Apple Account email"><input id="icpw" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password">
+    <p class="fine">Your password goes only to Apple and isn’t saved. Gallery keeps the signed-in session, encrypted by Windows, and only ever reads: it can’t change or delete anything in iCloud. This uses the same unofficial route as iCloud.com, so Apple could change it.</p>
+    <p class="err" id="icerr"></p><div class="row"><button class="ghost" type="button" data-x="close">Cancel</button><button class="pri" type="submit">Sign in</button></div></form>`);
+  b.querySelector('[data-x=close]').onclick=icClose;$('#dlg').onclick=e=>{if(e.target===$('#dlg'))icClose()};
+  b.querySelector('#icf').onsubmit=async e=>{e.preventDefault();const btn=b.querySelector('button.pri');btn.disabled=true;btn.textContent='Signing in…';$('#icerr').textContent='';
+    const acct=$('#icacct').value.trim();lss('gal.icAcct',acct);
+    const r=await HOST.icloud.signIn(acct,$('#icpw').value);$('#icpw').value='';
+    btn.disabled=false;btn.textContent='Sign in';
+    if(r.error){$('#icerr').textContent=r.error;return}
+    if(r.need==='code')return icCode(r.phones||[],r.devices);
+    icDone();
+  };
+}
+function icCode(phones,devices){
+  const b=icBox(`<h4>Enter your verification code</h4><p>Apple may have shown a 6-digit code on your iPhone or other Apple devices. If not, get one on your iPhone: Settings → your name → Sign-In &amp; Security → Two-Factor Authentication → <b>Get Verification Code</b>.</p>
+    <form id="icc"><input id="iccode" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="••••••" aria-label="Verification code">
+    <p class="fine" id="icsms">${phones.length?phones.map(p=>`<button type="button" class="link" data-x="sms" data-id="${esc(p.id)}">Text a code to ${esc(p.number||'your phone')}</button>`).join('<br>'):'Apple didn’t offer a text message for this account.'}<br><button type="button" class="link" data-x="resend">Show a code on my Apple devices again</button></p>
+    <p class="err" id="icerr"></p><div class="row"><button class="ghost" type="button" data-x="close">Cancel</button><button class="pri" type="submit">Verify</button></div></form>`);
+  b.onclick=async e=>{const x=e.target.closest('[data-x]');if(!x)return;
+    if(x.dataset.x==='close')icClose();
+    else if(x.dataset.x==='resend'){x.disabled=true;const r=await HOST.icloud.resend();x.disabled=false;$('#icerr').textContent=r.error||'';if(!r.error)x.textContent='Asked Apple to show a code on your devices. Check your iPhone, iPad or Mac.'}
+    else if(x.dataset.x==='sms'){x.disabled=true;const r=await HOST.icloud.sendSms(x.dataset.id);x.disabled=false;if(r.error)$('#icerr').textContent=r.error;else{$('#icsms').textContent=`Code sent to ${r.number||'your phone'}.`;$('#iccode').focus()}}};
+  b.querySelector('#icc').onsubmit=async e=>{e.preventDefault();const btn=b.querySelector('button.pri');btn.disabled=true;btn.textContent='Checking…';$('#icerr').textContent='';
+    const r=await HOST.icloud.code($('#iccode').value);btn.disabled=false;btn.textContent='Verify';
+    if(r.error){$('#icerr').textContent=r.error;return}
+    icDone();
+  };
+}
+async function icDone(){
+  const st=await HOST.icloud.status();S.ic=st&&!st.error?st:{signedIn:true};renderNav();
+  const b=icBox(`<h4>Signed in</h4><p>Videos that aren’t on this PC will now stream from iCloud.</p><p class="fine" id="icprog">Listing your iCloud videos…</p><div class="row"><button class="pri" data-x="close">Done</button></div>`);
+  b.querySelector('[data-x=close]').onclick=icClose;
+  HOST.icloud.onIndex(n=>{const e=$('#icprog');if(!e)return;e.textContent=n<0?'Your videos are listed and ready to stream.':`Listing your iCloud videos… ${nf.format(n)}`});
+}
+// Try to stream this video from iCloud. Returns true if it's playing, false to fall back to downloading.
+async function streamVideo(it,tok){
+  if(!(HOST&&HOST.icloud&&S.ic&&S.ic.signedIn))return false;
+  const loc=await HOST.isLocal(it.rel);if(tok!==V.tok)return true;
+  if(loc!==false)return false; // on this PC already (or unknown): play the file
+  prog(0,(S.ic.videos?'Starting from iCloud…':'Listing your iCloud videos (first time only)…'),true);
+  HOST.icloud.onIndex(n=>{if(tok===V.tok&&n>=0)prog(0,`Listing your iCloud videos (first time only)… ${nf.format(n)}`,true)});
+  const r=await HOST.icloud.video(it.rel,it.size);if(tok!==V.tok)return true;
+  prog(null);
+  if(!r||r.error){
+    if(r&&r.signIn&&!r.off){S.ic.signedIn=false;renderNav();toast('Your iCloud sign-in has expired. Use “Stream videos from iCloud” to sign in again.')}
+    else if(r&&r.error&&!r.off)toast(`Couldn’t stream from iCloud (${r.error}). Downloading instead.`);
+    return false;
+  }
+  if(!S.ic.videos)S.ic.videos=1;
+  const vv=$('#vvid');vv.hidden=false;
+  vv.onerror=()=>{if(tok!==V.tok)return;vv.onerror=null;toast('The iCloud stream stopped. Downloading instead.');V.noStream=it.k;vshow(V.pos)};
+  vv.src=r.url;vv.play().catch(()=>{});
+  return true;
+}
+async function nativeHydrate(it,tok,keep){
+  let shown=false;const t0=Date.now();V.loading=it.rel;
+  const r=await HOST.hydrate(it.rel,m=>{
+    if(tok!==V.tok)return;
+    const size=m.size||it.size||1;
+    const secs=Math.round((m.waited||0)/1000),el=secs>=5?` · ${secs<60?secs+'s':Math.floor(secs/60)+'m '+String(secs%60).padStart(2,'0')+'s'}`:'';
+    if(m.mode==='queue'){shown=true;prog(0,'Waiting for another iCloud download to finish…',true);return}
+    if(m.mode==='retry'){shown=true;prog(0,`iCloud didn’t respond — trying again (attempt ${(m.attempt||1)+1})${el}`,true);return}
+    if(m.mode==='pin'){shown=true;prog(0,`Asking iCloud for ${fmtSize(size)}…${el}`,true);return}
+    if(!shown&&Date.now()-t0<400&&!m.done)return;
+    shown=true;const p=Math.min(1,m.read/size);
+    prog(p,m.done?'Downloaded':`Downloading from iCloud… ${Math.round(p*100)}% of ${fmtSize(size)}`);
+  },keep);
+  if(tok!==V.tok)return false;
+  if(V.loading===it.rel)V.loading=null;
+  prog(null);
+  if(r&&r.error){S.cloudErr=r.error;return false}
+  if(r&&r.pinned)V.pinned=it.rel;
+  return true;
+}
+async function pickFolder(){
+  if(HOST){const p=await HOST.pickRoot();if(p){S.raw=[];S.items=[];S.all=[];nativeStart()}return}
+  if(!FSA){$('#pick').click();return}
+  let h;try{h=await window.showDirectoryPicker({id:'gallery-photos',mode:'read',startIn:'pictures'})}catch(e){return}
+  await iput('app','root',h);loadHandle(h);
+}
+async function reopen(){if(S.raw.length&&S.handle){if(await grant()){render();refresh()}return}const h=S.pending||S.handle;if(!h)return pickFolder();try{const p=await h.requestPermission({mode:'read'});if(p==='granted')loadHandle(h);else{S.err='Gallery needs permission to view that folder. Choose “Allow” when Edge asks.';render()}}catch{pickFolder()}}
+const dirCache=new Map();
+async function resolveFH(rel){const parts=rel.split('/');const name=parts.pop();let d=S.handle,path='';for(const p of parts){path+=p+'/';let c=dirCache.get(path);if(!c){c=await d.getDirectoryHandle(p);dirCache.set(path,c)}d=c}return d.getFileHandle(name)}
+const asMp4=b=>b.type==='video/mp4'?b:new Blob([b],{type:'video/mp4'});
+S.disk=ls('gal.disk','');
+const fileUrl=rel=>{const base=String(S.disk||'').replace(/\\/g,'/').replace(/\/+$/,'');return 'file:///'+(base+'/'+rel).split('/').map((s,i)=>i===0&&/^[A-Za-z]:$/.test(s)?s:encodeURIComponent(s)).join('/')};
+function prog(p,t,ind){const e=$('#vprog');if(p==null){e.hidden=true;e.classList.remove('ind');return}e.hidden=false;e.classList.toggle('ind',!!ind);e.querySelector('i').style.width=Math.round(p*100)+'%';e.querySelector('span').textContent=t}
+const HELPER='http://127.0.0.1:47813',sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function helperUp(){try{const r=await fetch(HELPER+'/ping',{cache:'no-store'});return r.ok}catch{return false}}
+async function helperFetch(it,tok){
+  const q='?rel='+encodeURIComponent(it.rel);
+  try{const r=await fetch(HELPER+'/fetch'+q,{cache:'no-store'});if(!r.ok)return 'failed'}catch{return 'nohelper'}
+  prog(0,`Asking iCloud for ${it.name} (${fmtSize(it.size)})…`,true);
+  let last=-1,changed=Date.now();
+  for(;;){
+    if(tok!==V.tok)return 'cancel';
+    await sleep(500);
+    let s=null;try{s=await (await fetch(HELPER+'/status'+q,{cache:'no-store'})).json()}catch{}
+    if(!s)continue;
+    if(s.error){S.cloudErr=String(s.error);return 'failed'}
+    const size=s.size||it.size||1;
+    if(s.done){prog(1,'Downloaded');return 'ok'}
+    if(s.read!==last){last=s.read;changed=Date.now()}
+    if(s.read>0){const p=Math.min(.99,s.read/size);prog(p,`Downloading from iCloud… ${Math.round(p*100)}% of ${fmtSize(size)}`)}
+    else prog(0,`Downloading ${fmtSize(size)} from iCloud…`,true);
+    if(Date.now()-changed>300000){S.cloudErr='iCloud stopped responding';return 'failed'}
+  }
+}
+async function fetchFromCloud(it,tok){
+  S.cloudErr='';
+  const r=await helperFetch(it,tok);prog(null);
+  if(r==='ok')return true;
+  if(r==='nohelper')S.cloudErr='nohelper';
+  return false;
+}
+async function fetchFromCloudOld(it,tok){
+  const size=it.size||1,CH=4*1024*1024;let off=0,fails=0,f=null;
+  prog(0,`Downloading ${it.name} from iCloud…`);
+  while(off<size){
+    if(tok!==V.tok){prog(null);return false}
+    try{if(!f)f=await getBlob(it);await f.slice(off,Math.min(size,off+CH)).arrayBuffer();off+=CH;fails=0;prog(Math.min(1,off/size),`Downloading from iCloud… ${Math.min(100,Math.round(off/size*100))}% of ${fmtSize(size)}`)}
+    catch{f=null;if(++fails>15){prog(null);return false}prog(Math.min(1,off/size),`Waiting for iCloud… ${Math.round(off/size*100)}% of ${fmtSize(size)}`);await new Promise(r=>setTimeout(r,1500))}
+  }
+  prog(null);return true;
+}
+async function canRead(b){try{await b.slice(0,64).arrayBuffer();return true}catch{return false}}
+async function getBlob(it){if(HOST){const u8=await HOST.read(it.rel);return new Blob([u8],{type:MIME[it.ext]||''})}if(!it.src.fh&&!it.src.file&&S.handle)it.src.fh=await resolveFH(it.rel);if(it.src.fh){try{return await it.src.fh.getFile()}catch(e){if(!it.src.file)throw e}}if(it.src.file)return it.src.file;const u8=await D.fs.readFile(it.src.path);return new Blob([u8],{type:MIME[it.ext]||''})}
+
+/* ---------- thumbnails ---------- */
+const mem=new Map();
+function memSet(k,u){mem.set(k,u);if(mem.size>1500){const [ok,ou]=mem.entries().next().value;mem.delete(ok);URL.revokeObjectURL(ou)}}
+const vis=new Set(),queue=[],inflight=new Map();let running=0;
+const onIO=es=>{for(const e of es){const i=+e.target.dataset.i;if(e.isIntersecting){if(paint(e.target))continue;vis.add(i);queue.push(i)}else vis.delete(i)}pump()};
+const io=new IntersectionObserver(onIO,{root:document.getElementById('scroll'),rootMargin:'1200px 0px'});
+const io2=new IntersectionObserver(onIO,{rootMargin:'200px'});
+function setImg(el,u){let im=el.querySelector('img');if(!im){im=document.createElement('img');im.alt='';im.decoding='async';im.onload=()=>im.classList.add('ok');el.prepend(im)}if(im.getAttribute('src')!==u)im.src=u}
+function paint(el){const it=S.items[+el.dataset.i];const u=it&&mem.get(it.k);if(u){setImg(el,u);return true}return false}
+function paintAll(i){const it=S.items[i];const u=it&&mem.get(it.k);if(!u)return;document.querySelectorAll(`[data-i="${i}"]`).forEach(el=>setImg(el,u))}
+function pump(){while(running<8&&queue.length){const i=queue.pop();const it=S.items[i];if(!it||!vis.has(i))continue;if(mem.has(it.k)){paintAll(i);continue}running++;thumb(it).then(u=>{if(u)paintAll(it.i)}).catch(()=>{}).finally(()=>{running--;pump()})}}
+function thumb(it){
+  if(mem.has(it.k))return Promise.resolve(mem.get(it.k));
+  if(inflight.has(it.k))return inflight.get(it.k);
+  const p=(async()=>{
+    let rec=await iget('thumbs',it.k);
+    if(!rec&&!S.granted)return null;
+    if(!rec){rec=await makeThumb(it);if(rec&&rec.blob)iput('thumbs',it.k,rec)}
+    if(!rec||!rec.blob){const why=(rec&&rec.err)||'unknown';S.broken.add(it.k);S.why.set(it.k,why);document.querySelectorAll(`#view [data-i="${it.i}"]`).forEach(e=>{e.classList.add(it.kind==='video'?'vx':'x');e.title='No preview: '+why});return null}
+    const u=URL.createObjectURL(rec.blob);memSet(it.k,u);return u;
+  })();
+  inflight.set(it.k,p);p.finally(()=>inflight.delete(it.k));return p;
+}
+function saveMeta(it,m){m=m||{};S.meta.set(it.k,m);iput('meta',it.k,m);if(m.d&&Math.abs(m.d-it.t)>6e4&&!S.dirty){S.dirty=true;updFoot()}}
+async function readExif(blob){const X=window.exifr;if(!X)return{};try{const e=await X.parse(blob,{tiff:true,exif:true,gps:true,xmp:false,icc:false,iptc:false});if(!e)return{};const dt=e.DateTimeOriginal||e.CreateDate||e.DateTimeDigitized;const num=v=>typeof v==='number'&&isFinite(v)?v:undefined;const str=v=>typeof v==='string'?v.trim().slice(0,80):undefined;return{d:dt instanceof Date&&!isNaN(dt)?+dt:null,make:str(e.Make),model:str(e.Model),lens:str(e.LensModel),f:num(e.FNumber),exp:num(e.ExposureTime),iso:num(e.ISO),fl:num(e.FocalLengthIn35mmFormat)||num(e.FocalLength),w:num(e.ExifImageWidth)||num(e.ImageWidth),h:num(e.ExifImageHeight)||num(e.ImageHeight),lat:num(e.latitude),lon:num(e.longitude)}}catch{return{}}}
+async function shrink(blob,max){const b=await createImageBitmap(blob);const s=Math.min(1,max/Math.max(b.width,b.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(b.width*s));c.height=Math.max(1,Math.round(b.height*s));c.getContext('2d').drawImage(b,0,0,c.width,c.height);b.close&&b.close();return new Promise((res,rej)=>c.toBlob(x=>x?res(x):rej(new Error('encode')),'image/jpeg',.82))}
+let heicLib=null,heicChain=Promise.resolve();
+function loadHeic(){if(!heicLib)heicLib=new Promise((res,rej)=>{const s=document.createElement('script');s.src='heic2any.min.js';s.onload=()=>window.heic2any?res(window.heic2any):rej(new Error('HEIC decoder missing'));s.onerror=()=>{heicLib=null;rej(new Error('HEIC decoder did not load'))};document.head.appendChild(s)});return heicLib}
+let heicNew=null;
+function loadHeicNew(){if(!heicNew)heicNew=new Promise((res,rej)=>{if(window.HeicTo)return res(window.HeicTo);const s=document.createElement('script');s.src='heic-to.js';s.onload=()=>window.HeicTo?res(window.HeicTo):rej(new Error('decoder missing'));s.onerror=()=>{heicNew=null;rej(new Error('decoder did not load'))};document.head.appendChild(s)});return heicNew}
+let pool=null;
+function loadPool(){if(pool)return pool;pool=new Promise((res)=>{const go=()=>{try{const u=URL.createObjectURL(new Blob([window.HEIC_WORKER_SRC],{type:'text/javascript'}));const n=Math.max(2,Math.min(6,(navigator.hardwareConcurrency||4)-1));const ws=[];for(let k=0;k<n;k++){const w=new Worker(u);w.jobs=new Map();w.onmessage=e=>{const j=w.jobs.get(e.data.id);if(!j)return;w.jobs.delete(e.data.id);(e.data.error||!e.data.imageData)?j.rej(new Error(e.data.error||'decode failed')):j.res(e.data.imageData)};w.onerror=ev=>{ev.preventDefault&&ev.preventDefault();for(const j of w.jobs.values())j.rej(new Error('worker failed'));w.jobs.clear();w.dead=true};ws.push(w)}res(ws)}catch{res(null)}};if(window.HEIC_WORKER_SRC)return go();const s=document.createElement('script');s.src='heic-worker.js';s.onload=go;s.onerror=()=>res(null);document.head.appendChild(s)});return pool}
+let jobId=0;
+async function heicConvert(blob,q,max){
+  const ws=await loadPool();const live=ws&&ws.filter(w=>!w.dead);
+  if(live&&live.length){const w=live.reduce((a,b)=>a.jobs.size<=b.jobs.size?a:b);let img;try{const buffer=await blob.arrayBuffer();img=await new Promise((res,rej)=>{const id=String(++jobId);w.jobs.set(id,{res,rej});w.postMessage({id,buffer},[buffer])})}catch(e){if(!/worker failed/.test(e.message))throw e}
+    if(img){const bm=await createImageBitmap(img);const s=max?Math.min(1,max/Math.max(bm.width,bm.height)):1;const c=document.createElement('canvas');c.width=Math.max(1,Math.round(bm.width*s));c.height=Math.max(1,Math.round(bm.height*s));c.getContext('2d').drawImage(bm,0,0,c.width,c.height);bm.close&&bm.close();return await new Promise((res,rej)=>c.toBlob(x=>x?res(x):rej(new Error('encode')),'image/jpeg',q||.85))}}
+  return heicToJpeg(blob,q);
+}
+function heicToJpeg(blob,q){const run=heicChain.then(async()=>{
+  try{const H=await loadHeicNew();const fn=typeof H==='function'?H:H.heicTo;return await fn({blob,type:'image/jpeg',quality:q||.85})}
+  catch(e1){const h=await loadHeic();const r=await h({blob,toType:'image/jpeg',quality:q||.85});return Array.isArray(r)?r[0]:r}
+});heicChain=run.catch(()=>{});return run}
+function vidThumb(blob){return new Promise(res=>{const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';const u=URL.createObjectURL(blob);let fin=false;const done=r=>{if(fin)return;fin=true;clearTimeout(to);URL.revokeObjectURL(u);v.removeAttribute('src');v.load();res(r)};const to=setTimeout(()=>done(null),6000);v.onloadeddata=()=>{v.currentTime=Math.min(.5,(v.duration||1)/3)};v.onseeked=()=>{try{const s=Math.min(1,440/Math.max(v.videoWidth,v.videoHeight));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(v.videoWidth*s));c.height=Math.max(1,Math.round(v.videoHeight*s));c.getContext('2d').drawImage(v,0,0,c.width,c.height);c.toBlob(b=>done(b?{blob:b,w:v.videoWidth,h:v.videoHeight,dur:v.duration}:null),'image/jpeg',.8)}catch{done(null)}};v.onerror=()=>done(null);v.src=u})}
+// Grab a frame from a video on disk. A video that's only in iCloud fails fast without downloading.
+function vidThumbUrl(url){return new Promise(res=>{const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='metadata';let fin=false;
+  const done=r=>{if(fin)return;fin=true;clearTimeout(to);v.removeAttribute('src');v.load();res(r)};const to=setTimeout(()=>done(null),10000);
+  v.onloadedmetadata=()=>{v.currentTime=Math.min(.5,(v.duration||1)/3)};
+  v.onseeked=()=>{try{const s=Math.min(1,440/Math.max(v.videoWidth,v.videoHeight));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(v.videoWidth*s));c.height=Math.max(1,Math.round(v.videoHeight*s));c.getContext('2d').drawImage(v,0,0,c.width,c.height);c.toBlob(b=>done(b?{blob:b,w:v.videoWidth,h:v.videoHeight,dur:v.duration}:null),'image/jpeg',.8)}catch{done(null)}};
+  v.onerror=()=>done(null);v.src=url})}
+function rethumb(it){if(mem.has(it.k))return;S.broken.delete(it.k);S.why.delete(it.k);document.querySelectorAll(`[data-i="${it.i}"]`).forEach(e=>{e.classList.remove('vx','x');e.removeAttribute('title')});thumb(it).then(u=>{if(u)paintAll(it.i)})}
+async function makeThumb(it){
+  let wj=null;if(HOST){try{wj=await HOST.shellThumb(it.rel)}catch{}if(!(wj&&wj.length>1500))wj=null}
+  if(HOST&&it.kind==='photo'&&wj){try{const b=await getBlob(it);saveMeta(it,await readExif(b))}catch{}return{blob:new Blob([wj],{type:'image/jpeg'})}}
+  if(HOST&&it.kind==='video'){if(wj)return{blob:new Blob([wj],{type:'image/jpeg'})};const r=await vidThumbUrl(fileUrl(it.rel));if(!r)return{err:'only in iCloud. Open it to download it'};saveMeta(it,{dur:r.dur,w:r.w,h:r.h});return{blob:r.blob}}
+  if(it.kind==='video'&&it.size>400e6){saveMeta(it,{});return{err:'video too large'}}
+  let blob;try{blob=await getBlob(it)}catch(e){return{err:'couldn’t read the file ('+(e&&e.name||e)+'). iCloud may still be downloading it'}}
+  if(it.kind==='video'){if(!(await canRead(blob)))return{err:'video not downloaded from iCloud yet'};const r=await vidThumb(asMp4(blob));saveMeta(it,r?{dur:r.dur,w:r.w,h:r.h}:{});return r?{blob:r.blob}:{err:'video format can’t be decoded here'}}
+  saveMeta(it,await readExif(blob));
+  let src=blob;
+  if(isHeic(it)){
+    let t=null;try{t=window.exifr&&await window.exifr.thumbnail(blob)}catch{}
+    if(t&&t.length>3000)src=new Blob([t],{type:'image/jpeg'});
+    else{try{src=await heicConvert(blob,.7,440)}catch(e){return{err:'HEIC conversion failed ('+(e&&(e.message||e.code)||e)+')'}}}
+  }
+  try{return{blob:await shrink(src,440)}}catch(e){return{err:'image couldn’t be decoded'}}
+}
+
+/* ---------- faces (on this PC only) ---------- */
+// Faces are found with SCRFD and described by ArcFace (InsightFace buffalo_l) on the graphics card,
+// from Windows' previews (so iCloud-only photos aren't downloaded). Each face gets 512 numbers;
+// faces close together belong to the same person. Faces from the old face-api model (128 numbers)
+// are kept only until their photo is rescanned, and are never compared with new ones.
+const F={people:new Map(),faces:new Map(),byItem:new Map(),byPerson:new Map(),scanned:new Map(),ex:new Map(),neg:new Map(),
+  loaded:false,models:null,running:false,paused:ls('gal.facePause',false),done:0,total:0,err:'',crop:new Map(),seq:0};
+// Matching rules. Distances are between face descriptors: smaller means more alike.
+// T_AUTO: tag automatically (per person, adjusted by your reviews); T_SUG: suggest for review;
+// MARGIN: the best person must beat the next-best by this much; MINFACE: smallest face (share of image) to auto-tag.
+const T_AUTO=.40,T_SUG=.52,T_CLUSTER=.44,T_ABSORB=.40,T_TRUST=.45,MARGIN=.06,MINFACE=.07;
+// Distances on ArcFace's unit vectors are mapped onto the scale the rules above were written for:
+// 0.4·|a−b|² − 0.04  (= 0.76 − 0.8·cosine). Same person is typically below 0.45, strangers above 0.55.
+const DIM=512,isNew=f=>f.d&&f.d.length===DIM;
+const fdist=(a,b)=>fdl(a,b,99);
+const pname=pid=>{const p=F.people.get(pid);return p&&p.name?p.name:''};
+function savePeople(){iput('app','people',[...F.people.values()].map(p=>({id:p.id,name:p.name||'',obs:p.obs||[],notp:p.notp||[]})))}
+function linkFace(f){
+  let a=F.byItem.get(f.k);if(!a)F.byItem.set(f.k,a=[]);if(!a.includes(f.id))a.push(f.id);
+  if(f.p!=null){let s=F.byPerson.get(f.p);if(!s)F.byPerson.set(f.p,s=new Map());s.set(f.k,(s.get(f.k)||0)+1)}
+}
+function unlinkPerson(f){if(f.p==null)return;const s=F.byPerson.get(f.p);if(s){const n=(s.get(f.k)||1)-1;n>0?s.set(f.k,n):s.delete(f.k);if(!s.size)F.byPerson.delete(f.p)}F.ex.delete(f.p)}
+function addToPerson(f){if(f.p==null)return;let s=F.byPerson.get(f.p);if(!s)F.byPerson.set(f.p,s=new Map());s.set(f.k,(s.get(f.k)||0)+1)}
+function setFacePerson(f,pid,src){unlinkPerson(f);f.p=pid;f.s=src||'user';f.g=null;if(pid!=null){let s=F.byPerson.get(pid);if(!s)F.byPerson.set(pid,s=new Map());s.set(f.k,(s.get(f.k)||0)+1);F.ex.delete(pid)}iput('faces',f.id,f)}
+// How much a face can be trusted as an example: 'user' (you set it), 'named' (near the middle of a
+// group when you named it), 'auto' (Gallery's own guess, never used as an example).
+const trusted=f=>f.s==='user'||f.s==='named'||f.s==='gcore';
+const goodFace=f=>Math.min(f.b[2],f.b[3])>=MINFACE&&(f.sc==null||f.sc>=(isNew(f)?.65:.8));
+function centroid(fs){const c=new Float32Array(DIM);let n=0,q=0;for(const f of fs){if(!isNew(f))continue;n++;for(let i=0;i<DIM;i++)c[i]+=f.d[i]}if(!n)return null;for(let i=0;i<DIM;i++)q+=c[i]*c[i];q=Math.sqrt(q)||1;for(let i=0;i<DIM;i++)c[i]/=q;return c}
+// You said a whole group is this person: that overrides any earlier "No" for these faces, and the
+// automatic re-check never undoes it. The clearest faces become examples ('user'), the rest are kept ('conf').
+function confirmGroup(gid,to){
+  const fs=[...F.faces.values()].filter(f=>f.p===gid);if(!fs.length)return;
+  const c=centroid(fs)||[];
+  for(const f of fs){f.no=(f.no||[]).filter(x=>x!==to);f.g=null;f.s=fdist(f.d,c)<=T_TRUST&&goodFace(f)?'user':'conf';iput('faces',f.id,f)}
+  F.neg.delete(to);F.ex.delete(to);
+}
+function trustGroup(pid){
+  const fs=[...F.faces.values()].filter(f=>f.p===pid&&f.s!=='user');if(!fs.length)return;
+  const c=centroid(fs)||[];
+  // Your decision covers every face in the group: the clearest become examples ('named'), the rest
+  // are kept as you said ('conf') but aren't used as examples.
+  for(const f of fs){const s=fdist(f.d,c)<=T_TRUST&&goodFace(f)?'named':'conf';if(f.s!==s){f.s=s;f.g=null;iput('faces',f.id,f)}}
+  F.ex.delete(pid);
+}
+async function faceLoad(){
+  if(F.loaded)return;F.loaded=true;
+  const ppl=await iget('app','people');if(Array.isArray(ppl))for(const p of ppl)F.people.set(p.id,{id:p.id,name:p.name||'',notp:p.notp||[],obs:p.obs||[...(p.acc||[]).map(s=>[s,.1,1]),...(p.rej||[]).map(s=>[s,.1,0])]});
+  const fs=await iall('faces');for(const f of fs.values()){F.faces.set(f.id,f);linkFace(f)}
+  F.scanned=await iall('facescan');
+  F.seq=Math.max(0,...[...F.people.keys()].map(Number).filter(n=>isFinite(n)));
+  // One-off move to the ArcFace model: every photo is scanned again. Your answers so far were on
+  // the old model's scale, so confidence is relearned; who you said people are is kept.
+  if((await iget('app','faceModel'))!=='arcface1'){
+    F.scanned=new Map();await iclr('facescan');
+    for(const p of F.people.values())p.obs=[];savePeople();
+    for(const f of F.faces.values())if(!isNew(f)&&f.g){f.g=null;iput('faces',f.id,f)}
+    await iput('app','faceModel','arcface1');calib=null;
+  }
+  // One-off: under the stricter rules, trust only the core of each named group, then re-check everything.
+  if(!(await iget('app','faceRules2'))){
+    for(const p of F.people.values()){if(!p.name)continue;const g=[...F.faces.values()].filter(f=>f.p===p.id&&f.s==='auto'&&f.q==null);if(!g.length)continue;const c=centroid(g)||[];for(const f of g)if(fdist(f.d,c)<=T_TRUST&&goodFace(f)){f.s='named';iput('faces',f.id,f)}}
+    iput('app','faceRules2',1);F.cleanup=true;
+  }
+}
+const itemByK=()=>{if(!F.ik||F.ikN!==S.items.length){F.ik=new Map(S.items.map(it=>[it.k,it]));F.ikN=S.items.length}return F.ik};
+function fdl(a,b,lim){if(!a||!b||a.length!==b.length)return 9;const n=a.length,L=(lim+.04)/.4;let s=0;for(let i=0;i<n;i++){const x=a[i]-b[i];s+=x*x;if(s>L)return 9}return .4*s-.04}
+// Example faces. Named people: up to 40 trusted faces spread across the years (children change),
+// favouring faces you confirmed. Unnamed groups: up to 10 of their faces.
+function membersOf(pid){const m=F.byPerson.get(pid),out=[];if(!m)return out;for(const k of m.keys())for(const id of (F.byItem.get(k)||[])){const f=F.faces.get(id);if(f&&f.p===pid)out.push(f)}return out}
+function exemplars(pid){
+  let e=F.ex.get(pid);if(e)return e;
+  const fs=membersOf(pid).filter(isNew);
+  if(!pname(pid)){e=fs.slice(0,10).map(f=>f.d);e.cen=e.length?centroid(fs.slice(0,10)):null}
+  else{
+    let tr=fs.filter(trusted);if(!tr.length)tr=fs.filter(goodFace);if(!tr.length)tr=fs;
+    const ik=itemByK(),tt=f=>(ik.get(f.k)||{}).t||0;tr.sort((a,b)=>tt(a)-tt(b));
+    const N=40;
+    if(tr.length<=N)e=tr.map(f=>f.d);
+    else{e=[];for(let b=0;b<N;b++){const s=Math.floor(b*tr.length/N),t=Math.floor((b+1)*tr.length/N);let pick=null,ba=-1;for(let i=s;i<t;i++){const f=tr[i],a=f.b[2]*f.b[3]*(f.s==='user'?4:1);if(a>ba){ba=a;pick=f}}if(pick)e.push(pick.d)}}
+  }
+  F.ex.set(pid,e);return e;
+}
+// Faces you said were NOT this person: used as counter-examples.
+function negatives(pid){let e=F.neg.get(pid);if(e)return e;e=[];for(const f of F.faces.values())if(f.no&&f.no.includes(pid)&&isNew(f)){e.push(f.d);if(e.length>=60)break}F.neg.set(pid,e);return e}
+function minD(d,arr,lim){let bd=9;for(const x of arr){const v=fdl(d,x,Math.min(lim,bd));if(v<bd)bd=v}return bd}
+// Consensus distance: the average of the two closest examples, so one odd example can't decide alone.
+function score(d,arr,lim){let a=9,b=9;for(const x of arr){const v=fdl(d,x,Math.min(lim,b));if(v<a){b=a;a=v}else if(v<b)b=v}if(arr.length<2)return a;return(a+Math.min(b,Math.max(a,lim)))/2}
+// Per-person threshold, learned from your reviews: a "No" close to the line makes Gallery stricter
+// for that person; plenty of "Yes" answers with no close "No" let it relax a little.
+// Confidence that a guess is right, learned from your answers.
+// Each answer is stored with how similar the face was (score) and how clearly it beat the
+// next-closest person (margin). Confidence for a new guess comes from your answers for that person
+// in the same similarity band, backed by your answers for everyone, backed by a cautious default.
+const AUTO_P=.95,ASK_P=.30;
+const bandOf=(s,m,g)=>(Math.max(0,Math.min(15,Math.floor((s-.28)/.02)))*2+(m>=MARGIN?1:0))*2+(g===false?0:1);
+const prior=(s,m,g)=>{let p=1/(1+Math.exp((s-.474)/.025));if(m<MARGIN)p*=.6;if(g===false)p*=.7;return p};
+let calib=null;
+function calibrate(){
+  const all=new Map(),per=new Map();
+  for(const p of F.people.values()){if(!p.name)continue;const m=new Map();
+    for(const [s,mg,ok,g] of (p.obs||[])){const b=bandOf(s,mg,g!==0);for(const t of [all,m]){const c=t.get(b)||[0,0];c[ok?0:1]++;t.set(b,c)}}
+    per.set(p.id,m)}
+  calib={all,per};
+}
+function prob(pid,s,m,g){
+  if(!calib)calibrate();
+  const b=bandOf(s,m,g),p0=prior(s,m,g);
+  const [Y,N]=calib.all.get(b)||[0,0];const pg=(Y+4*p0)/(Y+N+4);
+  const [y,n]=(calib.per.get(pid)||new Map()).get(b)||[0,0];
+  return (y+6*pg)/(y+n+6);
+}
+function bandSeen(pid,s,m,g){if(!calib)calibrate();const c=(calib.per.get(pid)||new Map()).get(bandOf(s,m,g))||[0,0];return c[0]+c[1]}
+function bestNamed(d,no){
+  let best=null,bd=9,bd2=9;
+  for(const p of F.people.values()){
+    if(!p.name||(no&&no.includes(p.id)))continue;
+    const v=score(d,exemplars(p.id),T_SUG+.1);if(v>=T_SUG+.1)continue;
+    const n=minD(d,negatives(p.id),v+.02);if(n+.02<=v)continue;
+    if(v<bd){bd2=bd;bd=v;best=p.id}else if(v<bd2)bd2=v;
+  }
+  return{pid:best,d:bd,d2:bd2};
+}
+const autoOK=(f,n)=>n.pid!=null&&n.d<=T_SUG&&prob(n.pid,n.d,n.d2-n.d,goodFace(f))>=AUTO_P;
+const askOK=(f,n)=>n.pid!=null&&n.d<=T_SUG+.04&&prob(n.pid,n.d,n.d2-n.d,goodFace(f))>=ASK_P;
+function nearestCluster(d,not){let best=null,bd=9;for(const p of F.people.values()){if(p.name||p.id===not)continue;const e=exemplars(p.id);if(e.cen&&fdl(d,e.cen,T_CLUSTER+.25)>T_CLUSTER+.25)continue;const v=score(d,e,Math.min(bd,T_CLUSTER+.01));if(v<bd){bd=v;best=p.id}}return{pid:best,d:bd}}
+function newPerson(name,defer){const id=String(++F.seq);F.people.set(id,{id,name:name||'',obs:[]});if(!defer)savePeople();return id}
+function clusterFor(f,not){const c=nearestCluster(f.d,not);return c.pid!=null&&c.d<=T_CLUSTER?c.pid:newPerson('',true)}
+function placeFace(f){
+  const n=bestNamed(f.d,f.no);f.q=n.d;f.m=n.d2-n.d;
+  if(autoOK(f,n)){f.p=n.pid;f.s='auto';f.g=null}
+  else{f.g=askOK(f,n)?n.pid:null;f.p=clusterFor(f);f.s='auto'}
+  if(!pname(f.p))F.ex.delete(f.p);
+}
+// Re-check every face Gallery tagged itself. Faces you set yourself are never changed.
+let rmTimer=null;
+function scheduleRematch(){F.neg.clear();F.ex.clear();clearTimeout(rmTimer);rmTimer=setTimeout(rematch,1200)}
+async function rematch(){
+  if(F.rematching){F.again=true;return}
+  F.rematching=true;F.ex.clear();F.neg.clear();calib=null;
+  let added=0,removed=0,i=0;
+  for(const f of [...F.faces.values()]){
+    if(f.s!=='user'&&f.s!=='conf'&&isNew(f)){
+      let ch=false;const cur=pname(f.p)?f.p:null;
+      // A group face that now looks more like someone you rejected stops being an example.
+      if((f.s==='named'||f.s==='gcore')&&cur){const dc=score(f.d,exemplars(cur),.7),dn=minD(f.d,negatives(cur),dc+.02);if(dn+.02<=dc||(f.no&&f.no.includes(cur))){f.s='auto';F.ex.delete(cur);ch=true}}
+      // A face that came in with a whole group stays unless it clearly doesn't fit.
+      if(f.s==='grp'){
+        if(!cur)f.s='auto';
+        else{const sc=score(f.d,exemplars(cur),.7),dn=minD(f.d,negatives(cur),sc+.02),n=bestNamed(f.d,f.no);
+          if(sc>T_SUG+.02||dn+.02<=sc||(f.no&&f.no.includes(cur))||(n.pid&&n.pid!==cur&&autoOK(f,n))){f.s='auto';ch=true}}
+      }
+      if(f.s==='auto'){
+        const n=bestNamed(f.d,f.no),m=n.d2-n.d;
+        if(f.q!==n.d||f.m!==m){f.q=n.d;f.m=m;ch=true}
+        if(autoOK(f,n)){
+          if(f.p!==n.pid){unlinkPerson(f);f.p=n.pid;addToPerson(f);ch=true;added++}
+          if(f.g){f.g=null;ch=true}
+        }else{
+          if(cur){unlinkPerson(f);f.p=clusterFor(f,cur);addToPerson(f);ch=true;removed++}
+          const g=askOK(f,n)&&n.pid!==f.p?n.pid:null;if(g!==f.g){f.g=g;ch=true}
+        }
+      }
+      if(ch)iput('faces',f.id,f);
+    }
+    if(++i%1500===0)await sleep(0);
+  }
+  const fr=await mergeFragments(),gm={merged:0,faces:0};
+  for(let pass=0;pass<4;pass++){const r=await groupMatch();gm.merged+=r.merged;gm.faces+=r.faces;if(!r.merged)break;F.ex.clear()}
+  let kn=0;{const force=F.knnForce;F.knnForce=false;for(let pass=0;pass<3;pass++){const t=await knnPass(force||pass>0);kn+=t;if(!t)break}}
+  savePeople();F.ex.clear();F.rematching=false;renderNav();
+  if((['people','person'].includes(S.coll.t)||(S.coll.t==='review'&&!document.querySelector('#view .rv')))&&$('#vw').hidden&&!S.sel.size){const top=$('#scroll').scrollTop;render();$('#scroll').scrollTop=top}
+  const msg=[kn&&`tagged ${nf.format(kn)} more from similar photos`,gm.faces&&`matched ${nf.format(gm.merged)} ${gm.merged===1?'group':'groups'} (${nf.format(gm.faces)} faces) to people you’ve named`,added&&`tagged ${nf.format(added)} more automatically`,removed&&`took ${nf.format(removed)} uncertain ${removed===1?'tag':'tags'} off`].filter(Boolean).join(', ');
+  if(msg)toast(msg[0].toUpperCase()+msg.slice(1));
+  if(F.again){F.again=false;scheduleRematch()}
+}
+// Unnamed groups, judged as a whole. A group's average face is much steadier than any single
+// photo, and many faces agreeing is strong evidence.
+const G_AUTO=.36,G_SUG=.45,G_FRAC=.6,G_JOIN=.36,G_STRONG=.34;
+function unnamedGroups(){const g=new Map();for(const f of F.faces.values()){if(f.p==null||pname(f.p)||!isNew(f))continue;let a=g.get(f.p);if(!a)g.set(f.p,a=[]);a.push(f)}return g}
+// Join unnamed groups that are clearly the same face (the strict grouping can split one person up).
+async function mergeFragments(){
+  const list=[...unnamedGroups()].filter(([,fs])=>fs.length>=2).map(([id,fs])=>({id,fs,c:centroid(fs)})).sort((a,b)=>b.fs.length-a.fs.length);
+  let n=0;
+  for(let i=list.length-1;i>0;i--){
+    const a=list[i];let best=null,bd=G_JOIN;
+    for(let j=0;j<i;j++){const b=list[j];if(b.dead)continue;const v=fdl(a.c,b.c,bd);if(v<bd){bd=v;best=b}}
+    if(best){for(const f of a.fs){unlinkPerson(f);f.p=best.id;addToPerson(f);iput('faces',f.id,f)}best.fs=best.fs.concat(a.fs);F.people.delete(a.id);F.byPerson.delete(a.id);F.ex.delete(best.id);a.dead=true;n++}
+    if(i%150===0)await sleep(0);
+  }
+  return n;
+}
+// Match unnamed groups to named people: move clear matches straight in, and ask once about likely ones.
+async function groupMatch(){
+  const named=[...F.people.values()].filter(p=>p.name);let merged=0,faces=0,i=0;
+  if(!named.length)return{merged,faces};
+  for(const [gid,fs] of unnamedGroups()){
+    const P=F.people.get(gid);if(!P)continue;P.sg=null;
+    if(fs.length<2)continue;
+    const c=centroid(fs);if(!c)continue;let best=null,bd=9,bd2=9;
+    for(const p of named){if((P.notp||[]).includes(p.id))continue;const v=score(c,exemplars(p.id),.7);if(v<bd){bd2=bd;bd=v;best=p.id}else if(v<bd2)bd2=v}
+    if(best==null||bd>G_SUG)continue;
+    const ex=exemplars(best);let near=0;for(const f of fs)if(score(f.d,ex,.6)<=.46)near++;
+    const frac=near/fs.length,margin=bd2-bd,rejected=fs.some(f=>f.no&&f.no.includes(best));
+    if(bd<=G_AUTO&&margin>=MARGIN&&frac>=G_FRAC&&!rejected){
+      // A very strong group match lends its core faces as new examples, so Gallery can follow
+      // someone from one age or look to the next.
+      const strong=bd<=G_STRONG&&margin>=.08&&frac>=.75;
+      for(const f of fs){unlinkPerson(f);f.p=best;f.s=strong&&goodFace(f)&&fdist(f.d,c)<=T_TRUST?'gcore':'grp';f.g=null;addToPerson(f);iput('faces',f.id,f)}
+      F.people.delete(gid);F.byPerson.delete(gid);F.ex.delete(best);merged++;faces+=fs.length;
+    }else if(margin>=.03&&frac>=.3){P.sg=best;P.sgq=bd}
+    if(++i%200===0)await sleep(0);
+  }
+  return{merged,faces};
+}
+// Faces that didn't fit any group: look at their nearest already-tagged neighbours across the whole
+// library. If nearly all of them are one person, and none are anyone else, that's strong evidence.
+const K_N=7,K_AUTO=5,K_ASK=3,K_DIST=.48,K_POOL=300;
+let knnAt=0;
+async function knnPass(force){
+  if(!force&&Date.now()-knnAt<60000)return 0;knnAt=Date.now();
+  const ik=itemByK(),tt=f=>(ik.get(f.k)||{}).t||0,pools=new Map();
+  for(const f of F.faces.values()){if(!pname(f.p)||!isNew(f))continue;let a=pools.get(f.p);if(!a)pools.set(f.p,a=[]);a.push(f)}
+  const pool=[];
+  for(const [pid,a] of pools){a.sort((x,y)=>tt(x)-tt(y));const step=Math.max(1,a.length/K_POOL);for(let i=0;i<a.length;i+=step)pool.push(a[Math.floor(i)])}
+  if(!pool.length)return 0;
+  const sizes=new Map();for(const f of F.faces.values())if(f.p!=null&&!pname(f.p))sizes.set(f.p,(sizes.get(f.p)||0)+1);
+  let tagged=0,i=0;
+  for(const f of [...F.faces.values()]){
+    if(f.s==='user'||pname(f.p)||(sizes.get(f.p)||0)>1||!isNew(f))continue;
+    if(f.q!=null&&f.q>.62)continue; // not remotely like anyone you've named (usually a stranger)
+    const nb=[];let worst=K_DIST;
+    for(const x of pool){const v=fdl(f.d,x.d,worst);if(v<worst){nb.push([v,x.p]);if(nb.length>K_N){nb.sort((a,b)=>a[0]-b[0]);nb.length=K_N;worst=nb[K_N-1][0]}}}
+    if(nb.length<K_AUTO){if(++i%400===0)await sleep(0);continue}
+    const votes=new Map();for(const [,p] of nb)votes.set(p,(votes.get(p)||0)+1);
+    let best=null,bv=0;for(const [p,v] of votes)if(v>bv){bv=v;best=p}
+    const others=nb.length-bv,nearest=Math.min(...nb.filter(x=>x[1]===best).map(x=>x[0]));
+    if(f.no&&f.no.includes(best)){if(++i%400===0)await sleep(0);continue}
+    if(bv>=K_AUTO&&others===0&&nearest<=.42&&(goodFace(f)||bv>=6)){unlinkPerson(f);f.p=best;f.s='grp';f.g=null;addToPerson(f);iput('faces',f.id,f);tagged++}
+    else if(bv>=K_ASK&&!f.g){f.g=best;iput('faces',f.id,f)}
+    if(++i%400===0)await sleep(0);
+  }
+  return tagged;
+}
+// The face engine (ONNX Runtime) runs on the graphics card through WebGPU, and on the processor
+// only if that isn't available. The choice is checked with a real test run, not just assumed.
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error(src+' did not load'));document.head.appendChild(s)})}
+async function gpuInfo(){
+  try{const a=navigator.gpu&&await navigator.gpu.requestAdapter({powerPreference:'high-performance'});if(!a)return null;
+    const i=a.info||(a.requestAdapterInfo&&await a.requestAdapterInfo())||{};
+    const n=(i.description||[i.vendor,i.architecture].filter(Boolean).join(' ')||'').trim();
+    return{name:n,soft:!!a.isFallbackAdapter||/swiftshader|llvmpipe|basic render|software/i.test(n)}}catch{return null}
+}
+async function loadFaceEngine(){
+  if(F.models)return F.models;
+  F.models=(async()=>{
+    const base='gal://app/';
+    if(!window.ort)await loadScript(base+'ort/ort.webgpu.min.js');
+    if(!window.ArcFace)await loadScript('arcface.js');
+    ort.env.wasm.wasmPaths=base+'ort/';ort.env.wasm.numThreads=1;ort.env.wasm.proxy=false;ort.env.logLevel='error';
+    const g=await gpuInfo(),useGpu=!!(g&&!g.soft);
+    const m={det:base+'models/arcface/det_10g.onnx',rec:base+'models/arcface/w600k_r50.onnx'};
+    // The model is downloaded by the installer; say so plainly if it's missing.
+    for(const u of [m.det,m.rec]){let ok=false;try{ok=(await fetch(u,{method:'HEAD'})).ok}catch{}if(!ok)throw new Error('The face recognition model isn’t installed. Run the Gallery installer again to download it.')}
+    let ep=await ArcFace.init({...m,webgpu:useGpu});
+    // Test run on a blank picture; if the graphics card route fails here, use the processor.
+    const c=document.createElement('canvas');c.width=c.height=256;c.getContext('2d').fillRect(0,0,256,256);
+    const fake=[{kps:[[90,100],[160,100],[125,140],[95,180],[155,180]]}];
+    try{await ArcFace.detect(c,256,256);await ArcFace.embed(c,fake)}
+    catch(e){if(ep!=='webgpu')throw e;ep=await ArcFace.init({...m,webgpu:false});await ArcFace.detect(c,256,256);await ArcFace.embed(c,fake)}
+    F.backend=ep;
+    F.device=ep==='webgpu'?`graphics card${g&&g.name?': '+g.name:''} (WebGPU)`:'on the processor (graphics card unavailable)';
+    faceFoot();return ArcFace;
+  })();
+  F.models.catch(()=>{F.models=null});
+  return F.models;
+}
+const fcanvas=document.createElement('canvas');
+// Scanning runs as a pipeline: up to 8 photos are fetched and decoded ahead (Windows previews come
+// from a pool of background processes), while the graphics card finds faces in the next one ready.
+async function loadForScan(it){
+  let bmp=null;
+  try{const j=await HOST.shellThumb(it.rel,1024);if(j&&j.length>1500)bmp=await createImageBitmap(new Blob([j],{type:'image/jpeg'}))}catch{}
+  if(!bmp&&!isHeic(it)&&it.size<40e6){try{bmp=await createImageBitmap(await getBlob(it),{resizeWidth:1024,resizeQuality:'medium'})}catch{}}
+  return bmp;
+}
+// A face found again by the new model inherits what you decided about the old one in the same spot
+// (who it is, whether you confirmed it, who it isn't). Gallery's own old guesses are redone.
+const KEEP=new Set(['user','named','conf','gcore']);
+function iou(a,b){const x=Math.max(0,Math.min(a[0]+a[2],b[0]+b[2])-Math.max(a[0],b[0])),y=Math.max(0,Math.min(a[1]+a[3],b[1]+b[3])-Math.max(a[1],b[1])),i=x*y;return i/(a[2]*a[3]+b[2]*b[3]-i||1)}
+function dropFace(f){unlinkPerson(f);F.faces.delete(f.id);F.crop.delete(f.id);const a=F.byItem.get(f.k);if(a){const j=a.indexOf(f.id);if(j>=0)a.splice(j,1);if(!a.length)F.byItem.delete(f.k)}idelk('faces',f.id)}
+async function detectItem(fa,it,bmp){
+  if(!bmp){F.scanned.set(it.k,-1);iput('facescan',it.k,-1);return 0}
+  const s=Math.min(1,1024/Math.max(bmp.width,bmp.height));const W=Math.max(1,Math.round(bmp.width*s)),H=Math.max(1,Math.round(bmp.height*s));
+  fcanvas.width=W;fcanvas.height=H;fcanvas.getContext('2d').drawImage(bmp,0,0,W,H);bmp.close&&bmp.close();
+  const found=(await fa.detect(fcanvas,W,H,.55)).filter(r=>Math.min(r.box[2]-r.box[0],r.box[3]-r.box[1])>=40).slice(0,25);
+  const embs=await fa.embed(fcanvas,found);
+  const old=(F.byItem.get(it.k)||[]).map(id=>F.faces.get(id)).filter(Boolean);
+  for(const f of old)dropFace(f);
+  const used=new Set();let n=0;
+  found.forEach((r,i)=>{
+    const [x0,y0,x1,y1]=r.box,bx=Math.max(0,x0),by=Math.max(0,y0);
+    const f={id:it.k+'#'+n,k:it.k,rel:it.rel,b:[bx/W,by/H,(Math.min(W,x1)-bx)/W,(Math.min(H,y1)-by)/H],d:embs[i],sc:r.score,p:null,s:'auto',g:null,q:null,no:[]};
+    let best=null,bi=.3;for(const o of old){if(used.has(o))continue;const v=iou(o.b,f.b);if(v>=bi){bi=v;best=o}}
+    if(best){used.add(best);f.no=(best.no||[]).slice();if(KEEP.has(best.s)&&best.p!=null&&F.people.has(best.p)){f.p=best.p;f.s=best.s}}
+    if(f.p==null)placeFace(f);
+    F.faces.set(f.id,f);linkFace(f);iput('faces',f.id,f);if(f.p!=null)F.ex.delete(f.p);n++;
+  });
+  // A face you confirmed that the new model doesn't find is kept as you left it.
+  let L=0;for(const o of old)if(!used.has(o)&&KEEP.has(o.s)&&pname(o.p)){const f={...o,id:it.k+'#L'+(L++),g:null};F.faces.set(f.id,f);linkFace(f);iput('faces',f.id,f)}
+  F.scanned.set(it.k,n);iput('facescan',it.k,n);return n;
+}
+const AHEAD=8;
+async function faceRun(){
+  if(!HOST||F.running||F.paused||!S.items.length)return;
+  F.running=true;F.err='';F.rate=[];
+  try{
+    await faceLoad();const fa=await loadFaceEngine();
+    const todo=S.items.filter(it=>it.kind==='photo'&&!F.scanned.has(it.k));
+    // Photos with faces you've confirmed go first, so the new model learns your people before guessing.
+    const pri=it=>(F.byItem.get(it.k)||[]).some(id=>{const f=F.faces.get(id);return f&&KEEP.has(f.s)&&pname(f.p)})?0:1;
+    todo.sort((x,y)=>pri(x)-pri(y));
+    F.total=S.items.filter(it=>it.kind==='photo').length;F.done=F.total-todo.length;faceFoot();
+    const ahead=[];let next=0;
+    const fill=()=>{while(ahead.length<AHEAD&&next<todo.length){const it=todo[next++];ahead.push({it,p:loadForScan(it).catch(()=>null)})}};
+    let last=Date.now(),batch=0;
+    fill();
+    while(ahead.length){
+      if(F.paused)break;
+      const {it,p}=ahead.shift();fill();
+      const bmp=await p;
+      if(!itemByK().has(it.k)){bmp&&bmp.close&&bmp.close();continue}
+      try{await detectItem(fa,it,bmp)}catch(e){F.scanned.set(it.k,-1)}
+      F.done++;F.rate.push(Date.now());if(F.rate.length>300)F.rate.shift();
+      // New unnamed groups are saved as the scan goes, so none are lost if Gallery is closed mid-scan.
+      if(F.done%50===0)savePeople();
+      if(Date.now()-last>700){last=Date.now();faceFoot();if(S.coll.t==='people'&&$('#vw').hidden&&!S.sel.size)renderNav()}
+      // Stay responsive: a brief break every few photos, and go gently while you're viewing photos.
+      if(!$('#vw').hidden)await sleep(60);else if(++batch%6===0)await sleep(0);
+    }
+    for(const x of ahead)x.p.then(b=>b&&b.close&&b.close());
+  }catch(e){F.err=String(e&&e.message||e)}
+  savePeople();
+  F.running=false;faceFoot();renderNav();
+  if(F.done>=F.total&&F.faces.size&&[...F.people.values()].some(p=>p.name))scheduleRematch();
+}
+function faceRate(){const r=F.rate||[];if(r.length<5)return 0;const span=(r[r.length-1]-r[0])/60000;return span>0?Math.round((r.length-1)/span):0}
+function faceFoot(){
+  const e=$('#facestat');if(!e)return;
+  if(!HOST){e.textContent='';return}
+  const pct=F.total?Math.floor(F.done/F.total*100):0;
+  e.textContent=F.err?`Face scan stopped: ${F.err}`:F.running?`Finding faces… ${nf.format(F.done)} of ${nf.format(F.total)} (${pct}%)${faceRate()?` · ${nf.format(faceRate())} photos/min`:''}${F.device?` · ${F.device}`:''}`:F.paused?`Face scan paused at ${pct}%`:F.total&&F.done>=F.total?'':'';
+  const b=$('#facebtn');if(b){b.hidden=!HOST||(F.total&&F.done>=F.total&&!F.running);b.textContent=F.paused?'Resume face scan':'Pause face scan'}
+}
+function faceToggle(){F.paused=!F.paused;lss('gal.facePause',F.paused);faceFoot();if(!F.paused)faceRun()}
+// Face crop from the photo's cached thumbnail.
+async function faceCrop(fid){
+  if(F.crop.has(fid))return F.crop.get(fid);
+  const f=F.faces.get(fid);const it=f&&S.items.find(x=>x.k===f.k);if(!it)return null;
+  const u=await thumb(it);if(!u)return null;
+  const img=new Image();img.src=u;try{await img.decode()}catch{return null}
+  const [x,y,w,h]=f.b;const cx=(x+w/2)*img.naturalWidth,cy=(y+h/2)*img.naturalHeight,side=Math.max(w*img.naturalWidth,h*img.naturalHeight)*1.6;
+  const c=document.createElement('canvas');c.width=c.height=160;c.getContext('2d').drawImage(img,cx-side/2,cy-side/2,side,side,0,0,160,160);
+  const out=c.toDataURL('image/jpeg',.85);F.crop.set(fid,out);return out;
+}
+function coverFace(pid){let best=null,ba=0;for(const f of F.faces.values())if(f.p===pid){const a=f.b[2]*f.b[3]*(f.s==='user'?4:1);if(a>ba){ba=a;best=f.id}}return best}
+function peopleList(){
+  const out=[];for(const [pid,m] of F.byPerson){const p=F.people.get(pid);if(!p)continue;out.push({id:pid,name:p.name,n:m.size,sg:p.sg})}
+  const named=out.filter(p=>p.name).sort((a,b)=>b.n-a.n);
+  const ask=out.filter(p=>!p.name&&p.sg&&pname(p.sg)&&p.n>=2).sort((a,b)=>b.n-a.n);
+  const un=out.filter(p=>!p.name&&!(p.sg&&pname(p.sg))&&p.n>=3).sort((a,b)=>b.n-a.n);
+  return{named,un,ask};
+}
+// Photos waiting for you: guesses Gallery isn't sure enough about to tag on its own.
+function reviewItems(pid){
+  const out=[],all=!pid||pid==='all';
+  for(const f of F.faces.values()){
+    if(f.g&&pname(f.g)&&!f.no.includes(f.g)&&(all||f.g===pid))out.push({f,kind:'sug',pid:f.g,q:f.q??.5,m:f.m??.1});
+  }
+  return out;
+}
+// The next batch: from the kinds of case Gallery has seen least, a few of each, plus a couple of
+// spot checks of its own automatic tags where it has little evidence yet.
+function reviewBatch(pid,size){
+  const items=reviewItems(pid),bands=new Map();
+  for(const x of items){const g=goodFace(x.f),key=x.pid+'|'+bandOf(x.q,x.m,g);let b=bands.get(key);if(!b)bands.set(key,b={seen:bandSeen(x.pid,x.q,x.m,g),list:[]});b.list.push(x)}
+  const order=[...bands.values()].sort((a,b)=>a.seen-b.seen||b.list.length-a.list.length);
+  const out=[];
+  for(let round=0;out.length<size&&round<6;round++)for(const b of order){if(out.length>=size)break;const x=b.list[round];if(x)out.push(x)}
+  const spot=[],all=!pid||pid==='all';
+  for(const f of F.faces.values()){if(spot.length>=3)break;if(f.s==='auto'&&pname(f.p)&&(all||f.p===pid)&&f.q!=null&&bandSeen(f.p,f.q,f.m??.1,goodFace(f))<3&&Math.random()<.02)spot.push({f,kind:'auto',pid:f.p,q:f.q,m:f.m??.1})}
+  return out.slice(0,size-spot.length).concat(spot);
+}
+const sugList=()=>reviewItems('all');
+function faceStats(){let auto=0,mine=0;for(const f of F.faces.values())if(pname(f.p)){if(f.s==='user'||f.s==='named'||f.s==='conf')mine++;else auto++}return{auto,mine,wait:reviewItems('all').length}}
+
+function pcard(p){return `<button class="pc" data-pid="${esc(p.id)}"><span class="fc" data-face="${esc(coverFace(p.id)||'')}"></span><b>${p.name?esc(p.name):'Add name'}</b><small>${nf.format(p.n)} ${p.n===1?'photo':'photos'}</small></button>`}
+function gcard(p){return `<div class="pc gq"><button class="fcb" data-pid="${esc(p.id)}" title="See these photos"><span class="fc" data-face="${esc(coverFace(p.id)||'')}"></span></button><b>${esc(pname(p.sg))}?</b><small>${nf.format(p.n)} photos</small><span class="rvb"><button class="sm pri" data-gq="yes" data-gid="${esc(p.id)}" data-to="${esc(p.sg)}">Yes</button><button class="sm" data-gq="no" data-gid="${esc(p.id)}" data-to="${esc(p.sg)}">No</button></span></div>`}
+function peopleV(){
+  if(!HOST)return '<div class="none"><h3>People needs the Windows app</h3></div>';
+  const {named,un,ask}=peopleList();const sg=sugList().length;
+  const st=F.running?`<p class="fine">Still finding faces: ${nf.format(F.done)} of ${nf.format(F.total)} photos so far. People fill in as the scan runs.</p>`:F.rematching?'<p class="fine">Matching groups to people…</p>':'';
+  if(!named.length&&!un.length&&!ask.length)return `<div class="none"><h3>No people yet</h3><p>${F.running?'Gallery is finding faces in your photos. Groups of the same person appear here as it goes.':F.paused?'The face scan is paused. Resume it from the bottom of the sidebar.':'Faces appear here once the face scan has run.'}</p></div>`;
+  const showAll=S.allGroups,shown=showAll?un:un.slice(0,30),uf=un.reduce((s,p)=>s+p.n,0);
+  return `${st}${sg?`<button class="revbar" data-act="review">Check photos: ${nf.format(sg)} waiting for you · ${nf.format(faceStats().auto)} tagged automatically</button>`:''}
+  ${ask.length?`<h3>Is this someone you know? <small>one answer tags the whole group · click a face to see the photos first</small></h3><div class="pgrid">${ask.slice(0,48).map(gcard).join('')}</div>`:''}
+  ${named.length?`<h3>People <small>${nf.format(named.length)}</small></h3><div class="pgrid">${named.map(pcard).join('')}</div>`:''}
+  ${un.length?`<h3>Not yet named <small>${nf.format(un.length)} groups, ${nf.format(uf)} photos · largest first</small></h3><div class="pgrid">${shown.map(pcard).join('')}</div>${un.length>shown.length?`<button class="sm" data-act="allgroups">Show all ${nf.format(un.length)} groups</button>`:''}`:''}`;
+}
+function reviewV(){
+  const pid=S.coll.id,total=reviewItems(pid).length,l=reviewBatch(pid,24);
+  if(!l.length)return `<div class="none"><h3>Nothing to check</h3><p>Gallery is confident about everything it can tag. New guesses it isn’t sure about will appear here.</p></div>`;
+  const st=faceStats();
+  return `<p class="fine">${nf.format(total)} ${total===1?'guess':'guesses'} waiting · ${nf.format(st.auto)} tagged automatically. Answer this batch and Gallery re-checks the rest, so the number should drop by more than you answer.</p>
+  <div class="pgrid">${l.map(x=>`<div class="pc rv"><span class="fc" data-face="${esc(x.f.id)}"></span><b>${esc(pname(x.pid))}?</b>${x.kind==='auto'?'<small>spot check</small>':''}<span class="rvb"><button class="sm pri" data-rv="yes" data-fid="${esc(x.f.id)}" data-pid="${esc(x.pid)}">Yes</button><button class="sm" data-rv="no" data-fid="${esc(x.f.id)}" data-pid="${esc(x.pid)}">No</button></span></div>`).join('')}</div>`;
+}
+// Record what you taught Gallery: how similar the face was to this person's examples (excluding
+// itself) and how clearly it beat the next-closest person, with your answer.
+function learn(f,pid,ok){
+  const p=F.people.get(pid);if(!p||!pname(pid))return;
+  const ex=exemplars(pid).filter(x=>x!==f.d);if(!ex.length)return;
+  const s=score(f.d,ex,1.2);if(s>1)return;
+  const o=bestNamed(f.d,[pid].concat(f.no||[])),m=Math.min(.2,Math.max(0,o.d-s));
+  p.obs=(p.obs||[]).concat([[Math.round(s*1000)/1000,Math.round(m*1000)/1000,ok?1:0,goodFace(f)?1:0]]).slice(-600);calib=null;
+}
+// Taken out of an unnamed group: set loose, not regrouped with the faces removed alongside it.
+// It can still be tagged later if it clearly matches someone you've named.
+function looseFace(f,pid){if(!f.no.includes(pid))f.no.push(pid);unlinkPerson(f);f.p=null;f.s='auto';f.g=null;iput('faces',f.id,f)}
+function rejectFace(f,pid){learn(f,pid,false);if(!f.no.includes(pid))f.no.push(pid);if(f.g===pid)f.g=null;if(f.p===pid)setFacePerson(f,clusterFor(f,pid),'auto');else iput('faces',f.id,f);F.neg.delete(pid)}
+function paintFaces(root){root.querySelectorAll('.fc[data-face]').forEach(el=>{const id=el.dataset.face;if(!id)return;faceCrop(id).then(u=>{if(u)el.style.backgroundImage=`url("${u}")`})})}
+function personTools(){const pid=S.coll.id;const rc=pname(pid)?reviewItems(pid).length:0;const P=F.people.get(pid),sg=!pname(pid)&&P&&P.sg&&pname(P.sg)?P.sg:null;return `<div class="ptools">${sg?`<b>Is this ${esc(pname(sg))}?</b><button class="sm pri" data-gq="yes" data-gid="${esc(pid)}" data-to="${esc(sg)}">Yes</button><button class="sm" data-gq="no" data-gid="${esc(pid)}" data-to="${esc(sg)}">No</button>`:''}${rc?`<button class="sm pri" data-pact="check">Check photos (${nf.format(rc)})</button>`:''}<button class="sm" data-pact="select">Remove wrong photos…</button><button class="sm" data-pact="name">${pname(pid)?'Rename':'Add name'}</button><button class="sm" data-pact="merge">Merge with…</button></div>`}
+async function askName(pid){
+  const names=[...new Set([...F.people.values()].map(p=>p.name).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  const v=await dlg(`<h4>${pname(pid)?'Rename':'Who is this?'}</h4><form><input list="pnames" maxlength="60" value="${esc(pname(pid))}" placeholder="Name" aria-label="Name"><datalist id="pnames">${names.map(n=>`<option value="${esc(n)}">`).join('')}</datalist><div class="row"><button class="ghost" type="button" data-v="">Cancel</button><button class="pri" type="submit">Save</button></div></form>`);
+  return v;
+}
+function mergePeople(from,into){
+  if(from===into)return;
+  for(const f of F.faces.values()){if(f.p===from)setFacePerson(f,into,f.s);if(f.g===from)f.g=into}
+  F.people.delete(from);F.byPerson.delete(from);F.ex.delete(into);savePeople();
+}
+// After naming someone, fold in unnamed groups that are clearly the same person.
+// After naming someone, fold in unnamed groups whose centre clearly matches them. Faces folded in
+// this way stay as guesses, so the re-check can still take out any that don't belong.
+function absorb(pid){
+  const ex=exemplars(pid);let moved=0;
+  for(const p of [...F.people.values()]){
+    if(p.name||p.id===pid)continue;
+    const g=[...F.faces.values()].filter(f=>f.p===p.id);if(!g.length)continue;
+    if(g.some(f=>f.no&&f.no.includes(pid)))continue;
+    if(score(centroid(g),ex,.6)<=T_ABSORB){mergePeople(p.id,pid);moved++}
+  }
+  return moved;
+}
+async function namePerson(pid){
+  const v=await askName(pid);if(!v)return;
+  const other=[...F.people.values()].find(p=>p.id!==pid&&p.name&&p.name.toLowerCase()===v.toLowerCase());
+  const wasUnnamed=!pname(pid);
+  let target=pid;if(other){if(wasUnnamed)trustGroup(pid);mergePeople(pid,other.id);target=other.id}else{F.people.get(pid).name=v;savePeople();if(wasUnnamed)trustGroup(pid)}
+  const m=absorb(target);S.coll={t:'person',id:target};renderNav();render();scheduleRematch();toast(m?`Named ${v}, and added ${m} more matching ${m===1?'group':'groups'}`:`Named ${v}`);
+}
+async function mergeDialog(pid){
+  const opts=peopleList().named.filter(p=>p.id!==pid);if(!opts.length){toast('Name someone first, then you can merge into them.');return}
+  const v=await dlg(`<h4>Merge into…</h4><p>Everything in this group moves to the person you choose.</p>${opts.slice(0,60).map(p=>`<button class="opt" data-v="${esc(p.id)}">${esc(p.name)} <small>${nf.format(p.n)}</small></button>`).join('')}<div class="row"><button class="ghost" data-v="">Cancel</button></div>`);
+  if(!v)return;if(!pname(pid))trustGroup(pid);mergePeople(pid,v);absorb(v);scheduleRematch();S.coll={t:'person',id:v};renderNav();render();toast(`Merged into ${pname(v)}`);
+}
+function facesInfo(it){
+  if(!HOST)return '';const ids=F.byItem.get(it.k)||[];
+  if(!ids.length)return F.scanned.has(it.k)?'<p class="fine">No faces found.</p>':'';
+  return `<h4>People</h4><div class="chips">${ids.map(id=>{const f=F.faces.get(id);if(!f)return '';const n=pname(f.p);return `<button class="chip${n?'':' un'}" data-fchip="${esc(id)}"><span class="fc sm" data-face="${esc(id)}"></span>${n?esc(n):'Unnamed'}</button>`}).join('')}</div>`;
+}
+async function faceChip(fid){
+  const f=F.faces.get(fid);if(!f)return;const n=pname(f.p);
+  const names=[...new Set([...F.people.values()].map(p=>p.name).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  const v=await dlg(`<h4>${n?`Is this ${esc(n)}?`:'Who is this?'}</h4><form><input list="pnames2" maxlength="60" value="${esc(n)}" placeholder="Name" aria-label="Name"><datalist id="pnames2">${names.map(x=>`<option value="${esc(x)}">`).join('')}</datalist><div class="row">${n?`<button class="ghost" type="button" data-v="@not">Not ${esc(n)}</button>`:''}<button class="ghost" type="button" data-v="">Cancel</button><button class="pri" type="submit">Save</button></div></form>`);
+  if(!v)return;
+  if(v==='@not'){rejectFace(f,f.p);savePeople()}
+  else{let p=[...F.people.values()].find(x=>x.name&&x.name.toLowerCase()===v.toLowerCase());if(!p){const only=[...F.faces.values()].every(x=>x.p!==f.p||x.id===f.id);if(only&&!pname(f.p)){F.people.get(f.p).name=v;savePeople();p=F.people.get(f.p)}else p=F.people.get(newPerson(v))}if(pname(p.id)&&p.id!==f.p)learn(f,p.id,true);if(n&&f.p!==p.id)learn(f,f.p,false);f.no=(f.no||[]).filter(x=>x!==p.id);F.neg.delete(p.id);setFacePerson(f,p.id,'user');savePeople()}
+  renderNav();const it=curIt();if(it)fillInfo(it);scheduleRematch();
+}
+
+/* ---------- views ---------- */
+const hay=it=>it._h||(it._h=(it.name+' '+it.dir+' '+fMon.format(it.t)+' '+fDay.format(it.t)).toLowerCase());
+function filt(){
+  const c=S.coll;let f;
+  if(c.t==='lib')f=(COLL[c.id]||COLL.all)[1];
+  else if(c.t==='alb'){const set=new Set(S.albums[c.id]||[]);f=it=>set.has(it.rel)}
+  else if(c.t==='person'){const m=F.byPerson.get(c.id)||new Map();f=it=>m.has(it.k)}
+  else if(c.t==='people'||c.t==='review')f=()=>false;
+  else f=it=>it.dir===c.id||it.dir.startsWith(c.id+'/');
+  const q=S.q.trim().toLowerCase();
+  const out=[];for(const it of S.items)if(f(it)&&(!q||hay(it).includes(q)))out.push(it.i);
+  return out;
+}
+function collName(){const c=S.coll;if(c.t==='people')return 'People';if(c.t==='review')return c.id&&c.id!=='all'?`Check photos of ${pname(c.id)}`:'Check photos';if(c.t==='person')return pname(c.id)||'Unnamed person';return c.t==='lib'?(COLL[c.id]||COLL.all)[0]:c.id.split('/').pop()}
+function groups(keyFn,ix){const m=new Map();for(const i of ix){const k=keyFn(S.items[i].t);let g=m.get(k);if(!g)m.set(k,g=[]);g.push(i)}return[...m]}
+const cnt=ix=>`${nf.format(ix.length)} ${ix.length===1?'item':'items'}`;
+const pick=ix=>{const p=ix.filter(i=>S.items[i].kind==='photo');const a=p.length?p:ix;return a[Math.floor(a.length/2)]};
+const card=(kind,key,ix,label,id)=>`<button class="card" data-go="${kind}" data-k="${esc(key)}"${id?` id="${id}"`:''}><span class="t" data-i="${pick(ix)}"></span><span class="lab">${label}</span></button>`;
+function tile(i,big){const it=S.items[i];const b=[];if(it.kind==='video')b.push(it.dur?fmtDur(it.dur):'Video');if(it.live)b.push('Live');return `<button class="t${big?' big':''}${S.sel.has(i)?' on':''}${S.broken.has(it.k)?(it.kind==='video'?' vx':' x'):''}" data-i="${i}" aria-label="${esc(it.name)}"${S.why.has(it.k)?` title="No preview: ${esc(S.why.get(it.k))}"`:''}>${b.length?`<span class="bd">${esc(b.join(' · '))}</span>`:''}${S.favs.has(it.rel)?HF:''}<span class="ck"></span></button>`}
+const yearsV=()=>`<div class="cards yrs">${groups(yk,S.list).map(([y,ix])=>card('y',y,ix,`<b>${esc(y)}</b><small>${cnt(ix)}</small>`)).join('')}</div>`;
+const monthsV=()=>groups(yk,S.list).map(([y,ix])=>`<section id="yr-${esc(y)}"><h2>${esc(y)} <small>${cnt(ix)}</small></h2><div class="cards">${groups(mk,ix).map(([k,mx])=>card('m',k,mx,`<b>${esc(fMonS.format(S.items[mx[0]].t))}</b><small>${cnt(mx)}</small>`)).join('')}</div></section>`).join('');
+function daysV(){let last='';return groups(dk,S.list).map(([d,ix])=>{const t=S.items[ix[0]].t;const m=mk(t);const a=m!==last?` id="mo-${m}"`:'';last=m;return `<section class="day"${a}><h3>${esc(fDay.format(t))} <small>${cnt(ix)}</small></h3><div class="g">${ix.map((i,j)=>tile(i,j===0&&ix.length>=4)).join('')}</div></section>`}).join('')}
+const allV=()=>groups(mk,S.list).map(([m,ix])=>`<section class="mon" id="mo-${m}"><h3 class="sticky">${esc(fMon.format(S.items[ix[0]].t))} <small>${cnt(ix)}</small></h3><div class="g">${ix.map(i=>tile(i)).join('')}</div></section>`).join('');
+function onboard(){
+  const desk=false;
+  const inst=S.installState==='available'?'<button class="sec" data-act="install">Install as Windows app</button>':(S.installState==='installed'&&D&&D.install&&D.install.open)?'<button class="sec" data-act="openapp">Open the installed app</button>':'';
+  return `<div class="ob"><div class="obart" aria-hidden="true"><i class="p1"></i><i class="p2"></i><i class="p3"></i></div><div class="obtxt">
+  <h2>Open your iCloud Photos</h2>
+  <p>Gallery reads the photos that iCloud for Windows keeps in your Pictures folder and lays them out by year, month and day, with favourites, albums and folders alongside.</p>
+  ${S.err?`<p class="err">${esc(S.err)}</p>`:''}
+  ${desk?`<form id="obf" class="pathf"><label for="path">Photos folder</label><div class="prow"><input id="path" value="${esc(ls('gal.root','')||'~/Pictures/iCloud Photos/Photos')}" spellcheck="false" autocomplete="off"><button class="pri" type="submit">Open library</button></div><button type="button" class="link" data-act="detect">Find my iCloud Photos folder</button>${S.perm==='denied'?' · <button type="button" class="link" data-act="perms">Change permissions</button>':''}</form><p class="fine">The first time, Claude asks whether Gallery may read files on this computer. Gallery only reads: it never moves, renames or deletes your photos.</p>`
+  :HOST?`<div class="obbtns"><button class="pri" data-act="pick">Choose iCloud Photos folder…</button></div><p class="fine">It’s usually <b>iCloudPhotos › iCloud Photos › Photos</b> in your user folder, or <b>Pictures › iCloud Photos › Photos</b>. Gallery remembers it and only reads it: it never moves, renames or deletes your photos.</p>`
+  :`<div class="obbtns">${S.pending?`<button class="pri" data-act="reopen">Open ${esc(S.pending.name)}</button><button class="sec" data-act="pick">Choose another folder…</button>`:'<button class="pri" data-act="pick">Choose iCloud Photos folder…</button>'}</div><p class="fine">${S.pending?'Edge asks once per session whether Gallery may view this folder. Choose “Allow”.':'It’s usually <b>Pictures › iCloud Photos › Photos</b>, or <b>iCloudPhotos › Photos</b> in your user folder. Gallery remembers the folder and only reads it: it never moves, renames or deletes your photos.'}</p>`}
+  <p class="tip">Tip: if iCloud for Windows offers “Download High Efficiency originals if available” under Photos › Options, untick it. New photos then arrive as JPEG, which open faster here than HEIC.</p>
+  </div></div>`;
+}
+function emptyColl(){const c=S.coll;let h='Nothing here',p='';
+  if(S.q.trim()){h='No matches';p=`Nothing matches “${esc(S.q.trim())}”. Try a month, a year or part of a file name.`}
+  else if(c.t==='lib'&&c.id==='fav')p='Press the heart in the viewer, or select photos and choose Favourite.';
+  else if(c.t==='alb')p='Select photos anywhere in your library and choose Add to album.';
+  return `<div class="none"><h3>${h}</h3><p>${p}</p></div>`}
+function head(){
+  const t=$('#ttl'),s=$('#sub');
+  if(!S.raw.length){t.textContent='Gallery';s.textContent='';return}
+  t.textContent=collName();
+  let ph=0,vd=0;for(const i of S.list)S.items[i].kind==='video'?vd++:ph++;
+  const parts=[`${nf.format(ph)} ${ph===1?'photo':'photos'}`];if(vd)parts.push(`${nf.format(vd)} ${vd===1?'video':'videos'}`);
+  if(S.list.length){const a=fMon.format(S.items[S.list[S.list.length-1]].t),b=fMon.format(S.items[S.list[0]].t);parts.push(a===b?a:`${a} – ${b}`)}
+  s.textContent=parts.join(' · ');
+}
+function render(){
+  const v=$('#view');
+  io.disconnect();vis.clear();queue.length=0;
+  document.body.dataset.view=S.view;
+  document.querySelectorAll('.seg button').forEach(b=>{b.classList.toggle('on',b.dataset.v===S.view);b.setAttribute('aria-selected',b.dataset.v===S.view)});
+  $('#zoom').value=S.zoom;v.style.setProperty('--tile',ZOOM[S.zoom]+'px');
+  if(S.busy){v.innerHTML=`<div class="busy"><div class="spin"></div><p id="busyt">${esc(S.busy)}</p></div>`;$('#ttl').textContent='Gallery';$('#sub').textContent='';return}
+  if(!S.raw.length){v.innerHTML=onboard();head();return}
+  if(S.coll.t==='people'||S.coll.t==='review'){S.list=[];$('#ttl').textContent=collName();$('#sub').textContent=S.coll.t==='people'?'Faces found on this PC':'Confirm or reject possible matches';v.innerHTML=S.coll.t==='people'?peopleV():reviewV();paintFaces(v);return}
+  S.list=filt();head();
+  if(S.coll.t==='person'&&!S.list.length){v.innerHTML=personTools()+emptyColl();return}
+  if(!S.list.length){v.innerHTML=emptyColl();return}
+  v.innerHTML=(S.coll.t==='person'?personTools():'')+(S.view==='years'?yearsV():S.view==='months'?monthsV():S.view==='days'?daysV():allV());
+  v.querySelectorAll('[data-i]').forEach(e=>{paint(e);io.observe(e)});
+}
+function busy(t){const was=!!S.busy;S.busy=t;const p=$('#busyt');if(t&&was&&p)p.textContent=t;else render()}
+function renderNav(){
+  const it=S.items;
+  const cur=(t,id)=>S.coll.t===t&&S.coll.id===id?' on':'';
+  const lib=[['all','lib'],['fav','fav'],['recent','recent'],['video','video'],['live','live'],['shots','shots']].map(([id,icn])=>{const c=it.filter(COLL[id][1]).length;if(id!=='all'&&id!=='fav'&&!c)return'';return `<button class="ni${cur('lib',id)}" data-t="lib" data-id="${id}">${ic(icn)}<span>${COLL[id][0]}</span><small>${c?nf.format(c):''}</small></button>`}).join('');
+  const albs=Object.keys(S.albums).sort((a,b)=>a.localeCompare(b)).map(a=>`<div class="nrow"><button class="ni${cur('alb',a)}" data-t="alb" data-id="${esc(a)}">${ic('album')}<span>${esc(a)}</span><small>${nf.format((S.albums[a]||[]).length)}</small></button><button class="del" data-del="${esc(a)}" aria-label="Delete album ${esc(a)}">${ic('x')}</button></div>`).join('');
+  const fm=new Map();for(const x of it){const top=x.dir.split('/')[0];if(top)fm.set(top,(fm.get(top)||0)+1)}
+  const folds=fm.size>1?[...fm].sort((a,b)=>a[0].localeCompare(b[0])).map(([f,c])=>`<button class="ni${cur('dir',f)}" data-t="dir" data-id="${esc(f)}">${ic('folder')}<span>${esc(f)}</span><small>${nf.format(c)}</small></button>`).join(''):'';
+  const ppl=HOST?`<button class="ni${cur('people','all')||(S.coll.t==='person'||S.coll.t==='review'?' on':'')}" data-t="people" data-id="all">${ic('people')}<span>People</span><small>${(()=>{const n=peopleList().named.length;return n?nf.format(n):''})()}</small></button>`:'';
+  $('#nav').innerHTML=it.length?`<h5>Photos</h5>${lib}${ppl}<h5>Albums</h5>${albs}<button class="ni add" data-t="new">${ic('plus')}<span>New album</span></button>${folds?`<h5>Folders</h5>${folds}`:''}`:'';
+  updFoot();
+}
+function updFoot(){
+  const f=$('#foot');
+  const inst=S.installState==='available'?'<button data-act="install" class="sm">Install as Windows app</button>':'';
+  if(!S.raw.length){f.innerHTML=inst?`<div class="fb">${inst}</div>`:'';return}
+  f.innerHTML=`<p class="src" title="${esc(S.rootLabel)}">${ic('folder')}<span>${esc(S.rootLabel||'Library')}</span></p><p id="fstat">${esc(S.fstat)}</p>${HOST?'<p id="facestat"></p>':''}<div class="fb">${S.dirty?'<button data-act="resort" class="sm pri">Re-sort by date taken</button>':''}<button data-act="index" class="sm" title="Photos you haven’t viewed yet are sorted by file date. This reads each file’s camera date; iCloud downloads any photos that are only in the cloud.">${idxRun?'Stop reading dates':'Read all photo dates'}</button>${HOST?'<button data-act="facetoggle" class="sm" id="facebtn" hidden>Pause face scan</button>':''}<button data-act="rescan" class="sm">Check for new photos</button>${HOST&&HOST.icloud?`<button data-act="icloud" class="sm" title="Play videos straight from iCloud, without waiting for iCloud for Windows to download them">${S.ic&&S.ic.signedIn?'iCloud streaming: on':'Stream videos from iCloud'}</button>`:''}<button data-act="change" class="sm">Change folder</button>${HOST?'':`<button data-act="disk" class="sm" title="${esc(S.disk||'Not set')}">Video folder location</button>`}${inst}</div>`;;if(typeof faceFoot==='function')faceFoot()
+}
+function foot(t){S.fstat=t;const p=$('#fstat');if(p)p.textContent=t}
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),3600)}
+
+/* ---------- selection, favourites, albums ---------- */
+function updSel(){const b=$('#selbar');const n=S.sel.size;if(!n&&!S.selMode){b.hidden=true;b.innerHTML='';return}b.hidden=false;const all=S.list.length&&n>=S.list.length;if(!n){b.innerHTML=`<b>Click photos to select them</b><button data-sa="all">Select all ${nf.format(S.list.length)}</button><button data-sa="clear" class="pri">Done</button>`;return}b.innerHTML=`<b>${nf.format(n)} selected</b>${all?'<button data-sa="none">Select none</button>':`<button data-sa="all">Select all ${nf.format(S.list.length)}</button>`}<button data-sa="fav">Favourite</button><button data-sa="unfav">Unfavourite</button><button data-sa="alb">Add to album</button>${S.coll.t==='alb'?'<button data-sa="rmalb">Remove from album</button>':''}${S.coll.t==='person'?`<button data-sa="rmperson">${pname(S.coll.id)?'Not '+esc(pname(S.coll.id)):'Remove from this group'}</button>`:''}<button data-sa="clear" class="pri">Done</button>`}
+function toggleSel(i){S.sel.has(i)?S.sel.delete(i):S.sel.add(i);const on=S.sel.has(i);document.querySelectorAll(`#view [data-i="${i}"]`).forEach(el=>{if(!el.closest('.card'))el.classList.toggle('on',on)});updSel()}
+function clearSel(){S.sel.clear();S.selMode=false;document.body.classList.remove('selmode');$('#selbtn').classList.remove('on');$('#selbtn').textContent='Select';document.querySelectorAll('#view .t.on').forEach(e=>e.classList.remove('on'));updSel()}
+function saveFavs(){lss('gal.favs',[...S.favs])}
+function updTile(i){const it=S.items[i];const f=S.favs.has(it.rel);document.querySelectorAll(`#view [data-i="${i}"]`).forEach(el=>{if(el.closest('.card'))return;const h=el.querySelector('.hf');if(f&&!h)el.insertAdjacentHTML('beforeend',HF);else if(!f&&h)h.remove()})}
+function dlg(html){return new Promise(res=>{const d=$('#dlg');const back=document.activeElement;d.innerHTML=`<div class="dbox" role="dialog" aria-modal="true">${html}</div>`;d.hidden=false;
+  const close=v=>{d.hidden=true;d.innerHTML='';document.removeEventListener('keydown',k,true);back&&back.focus&&back.focus();res(v)};
+  const k=e=>{if(e.key==='Escape'){e.stopPropagation();close(null)}};document.addEventListener('keydown',k,true);
+  d.onclick=e=>{if(e.target===d)return close(null);const b=e.target.closest('[data-v]');if(b)close(b.dataset.v)};
+  const fm=d.querySelector('form');if(fm)fm.addEventListener('submit',e=>{e.preventDefault();close(d.querySelector('input').value.trim()||null)});
+  setTimeout(()=>{const x=d.querySelector('input,button');x&&x.focus()})})}
+async function newAlbum(){const n=await dlg(`<h4>New album</h4><form><input maxlength="60" placeholder="Album name" aria-label="Album name"><div class="row"><button class="ghost" type="button" data-v="">Cancel</button><button class="pri" type="submit">Create</button></div></form>`);if(!n)return null;if(!S.albums[n])S.albums[n]=[];lss('gal.albums',S.albums);renderNav();return n}
+async function pickAlbum(count){const names=Object.keys(S.albums).sort((a,b)=>a.localeCompare(b));const n=await dlg(`<h4>Add ${nf.format(count)} to an album</h4>${names.map(a=>`<button class="opt" data-v="${esc(a)}">${esc(a)}</button>`).join('')}<form><input maxlength="60" placeholder="Or name a new album" aria-label="New album name"><div class="row"><button class="ghost" type="button" data-v="">Cancel</button><button class="pri" type="submit">Create and add</button></div></form>`);return n||null}
+$('#selbar').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-sa]');if(!b)return;const a=b.dataset.sa;
+  if(a==='all'||a==='none'){if(a==='all')for(const i of S.list)S.sel.add(i);else S.sel.clear();const on=a==='all';document.querySelectorAll('#view .t[data-i]').forEach(el=>{if(!el.closest('.card'))el.classList.toggle('on',on)});updSel();return}const ix=[...S.sel];const rels=ix.map(i=>S.items[i].rel);
+  if(a==='fav'||a==='unfav'){for(const r of rels)a==='fav'?S.favs.add(r):S.favs.delete(r);saveFavs();ix.forEach(updTile);clearSel();renderNav();if(S.coll.id==='fav')render();toast(a==='fav'?'Added to Favourites':'Removed from Favourites')}
+  else if(a==='alb'){const name=await pickAlbum(rels.length);if(!name)return;const s=new Set(S.albums[name]||[]);rels.forEach(r=>s.add(r));S.albums[name]=[...s];lss('gal.albums',S.albums);clearSel();renderNav();toast(`Added to ${name}`)}
+  else if(a==='rmperson'){const pid=S.coll.id;let n=0;
+    for(const i of ix){const it=S.items[i];for(const id of (F.byItem.get(it.k)||[])){const f=F.faces.get(id);if(f&&f.p===pid){if(pname(pid))rejectFace(f,pid);else looseFace(f,pid);n++}}}
+    if(!pname(pid)&&!F.byPerson.has(pid)){F.people.delete(pid);S.coll={t:'people',id:'all'}}
+    savePeople();clearSel();renderNav();render();if(n)scheduleRematch();toast(n?`Removed ${nf.format(ix.length)} ${ix.length===1?'photo':'photos'} from ${pname(pid)||'this group'}`:'Nothing to remove')}
+  else if(a==='rmalb'){const n=S.coll.id;const s=new Set(rels);S.albums[n]=(S.albums[n]||[]).filter(r=>!s.has(r));lss('gal.albums',S.albums);clearSel();renderNav();render()}
+  else clearSel();
+});
+
+/* ---------- viewer ---------- */
+const V={pos:-1,url:null,tok:0,timer:null,info:ls('gal.info',false)};
+const curIt=()=>S.items[S.list[V.pos]];
+function vmsg(t){$('#vmsg').textContent=t}
+function clearMedia(next){prog(null);if(V.loading&&HOST&&V.loading!==next){HOST.cancelHydrate&&HOST.cancelHydrate(V.loading);V.loading=null}if(V.pinned&&HOST){HOST.release(V.pinned);V.pinned=null}const im=$('#vimg'),vv=$('#vvid');im.removeAttribute('src');im.dataset.full='';vv.pause();vv.onerror=null;vv.onended=null;vv.removeAttribute('src');vv.load();if(V.url){URL.revokeObjectURL(V.url);V.url=null}}
+async function openViewer(i){if(!S.granted&&S.handle){if(await grant()){refresh()}}const pos=S.list.indexOf(i);if(pos<0)return;$('#vw').hidden=false;document.body.classList.add('vopen');$('#vinfo').hidden=!V.info;$('#vinf').classList.toggle('on',V.info);vshow(pos);$('#vw').focus()}
+function closeViewer(){if(pendingAll){const f=pendingAll;pendingAll=null;setTimeout(f)}stopShow();clearMedia();$('#vw').hidden=true;document.body.classList.remove('vopen');$('#vstrip').innerHTML='';const it=curIt();if(S.needRender){S.needRender=false;render()}if(it){const el=document.querySelector(`#view .t[data-i="${it.i}"]`);if(el){el.scrollIntoView({block:'nearest'});el.focus({preventScroll:true})}}}
+function strip(){const a=Math.max(0,V.pos-14),b=Math.min(S.list.length,V.pos+15);let h='';for(let p=a;p<b;p++){const i=S.list[p];h+=`<button class="t${p===V.pos?' cur':''}" data-i="${i}" data-p="${p}" aria-label="${esc(S.items[i].name)}"></button>`}const s=$('#vstrip');s.innerHTML=h;io2.disconnect();s.querySelectorAll('[data-i]').forEach(e=>{paint(e);io2.observe(e)});const c=s.querySelector('.cur');if(c)s.scrollLeft=c.offsetLeft-s.clientWidth/2+29}
+async function vshow(pos){
+  if(!S.list.length)return;
+  pos=Math.max(0,Math.min(S.list.length-1,pos));V.pos=pos;const tok=++V.tok;const it=curIt();
+  $('#vname').textContent=it.name;$('#vdate').textContent=fFull.format(it.t);$('#vcount').textContent=`${nf.format(pos+1)} of ${nf.format(S.list.length)}`;
+  $('#vfav').classList.toggle('on',S.favs.has(it.rel));$('#vlive').hidden=!it.live;
+  const desk=!!HOST||!!(it.src.path&&D&&D.shell);$('#vopen').hidden=!desk;$('#vfolder').hidden=!desk;
+  $('#vprev').hidden=pos===0;$('#vnext').hidden=pos===S.list.length-1;
+  strip();clearMedia(it.rel);vmsg('');
+  const im=$('#vimg'),vv=$('#vvid');vv.hidden=true;im.hidden=false;vv.controls=true;vv.muted=false;
+  if(it.kind==='video')im.hidden=true;
+  const th=mem.get(it.k);if(th)im.src=th;else thumb(it).then(u=>{if(u&&tok===V.tok&&!im.dataset.full)im.src=u});
+  if(V.info)fillInfo(it);
+  if(HOST&&it.kind==='video'){im.hidden=true;if(V.noStream!==it.k&&await streamVideo(it,tok))return;if(tok!==V.tok)return;const ok=await nativeHydrate(it,tok,true);if(tok!==V.tok)return;if(!ok){vmsg(`iCloud couldn’t download ${it.name}${S.cloudErr?': '+S.cloudErr:''}.`);return}rethumb(it);vv.hidden=false;vv.onerror=()=>{if(tok===V.tok){const er=vv.error;vmsg(`This video can’t play here (error ${er?er.code:'?'}). Use “Open in default app”.`)}};vv.src=fileUrl(it.rel);vv.play().catch(()=>{});return}
+  if(it.kind==='video'&&S.disk&&V.noFile!==it.k){im.hidden=true;vv.hidden=false;vv.onerror=()=>{if(tok!==V.tok)return;vv.onerror=null;V.noFile=it.k;vshow(V.pos)};vv.src=fileUrl(it.rel);vv.play().catch(()=>{});return}
+  if(HOST&&it.kind==='photo'){const ok=await nativeHydrate(it,tok);if(tok!==V.tok)return;if(!ok){vmsg(`iCloud couldn’t download ${it.name}${S.cloudErr?': '+S.cloudErr:''}.`);return}}
+  let blob;try{blob=await getBlob(it)}catch(e){if(tok===V.tok)vmsg(/EFBIG/.test(String(e&&e.message))?'This file is too large to show here. Use “Open in default app”.':'Couldn’t read this file. iCloud may still be downloading it.');return}
+  if(tok!==V.tok)return;
+  if(!HOST&&!(await canRead(blob))){if(V.fetched===it.k){vmsg(`${it.name} downloaded, but Gallery still can’t open it. Close and reopen Gallery, then try again.`);return}V.fetched=it.k;const ok=await fetchFromCloud(it,tok);if(tok!==V.tok)return;if(!ok){vmsg(S.cloudErr==='nohelper'?`${it.name} is only in iCloud. To download it from here, open Gallery from its Start menu shortcut, which starts Gallery’s iCloud helper.`:`iCloud couldn’t download ${it.name}${S.cloudErr?': '+S.cloudErr:''}.`);return}V.noFile=null;vshow(V.pos);return}
+  let show=blob;
+  if(it.kind==='photo'&&isHeic(it)){vmsg('Converting HEIC photo…');try{show=await heicConvert(blob,.9)}catch{if(tok===V.tok)vmsg('Couldn’t convert this HEIC photo.');return}if(tok!==V.tok)return;vmsg('')}
+  if(it.kind==='video')show=asMp4(blob);
+  const u=URL.createObjectURL(show);if(V.url)URL.revokeObjectURL(V.url);V.url=u;
+  if(it.kind==='video'){im.hidden=true;vv.hidden=false;vv.onerror=()=>{if(tok===V.tok){const er=vv.error;vmsg(`Chrome can’t play this video (error ${er?er.code:'?'}${er&&er.message?': '+er.message:''}). Open ${it.name} from File Explorer to watch it.`)}};vv.src=u;vv.play().catch(()=>{})}
+  else{im.src=u;im.dataset.full='1'}
+  if(it.kind==='photo'&&!S.meta.has(it.k))readExif(blob).then(m=>{saveMeta(it,m);if(V.info&&tok===V.tok)fillInfo(it)});
+}
+function fillInfo(it){
+  const m=S.meta.get(it.k)||{};
+  const rows=[['Date',fFull.format(m.d||it.t)+(m.d?'':' (file date)')],['File',it.name],['Folder',it.dir||'Top folder'],['Size',fmtSize(it.size)]];
+  if(m.w&&m.h)rows.push(['Dimensions',`${m.w} × ${m.h}`]);
+  const cam=m.model&&m.make&&m.model.startsWith(m.make)?m.model:[m.make,m.model].filter(Boolean).join(' ');if(cam)rows.push(['Camera',cam]);
+  if(m.lens)rows.push(['Lens',m.lens]);
+  const ex=[m.f&&`ƒ/${+m.f.toFixed(1)}`,m.exp&&(m.exp<1?`1/${Math.round(1/m.exp)} s`:`${m.exp} s`),m.iso&&`ISO ${m.iso}`,m.fl&&`${Math.round(m.fl)} mm`].filter(Boolean).join(' · ');if(ex)rows.push(['Exposure',ex]);
+  if(it.dur)rows.push(['Length',fmtDur(it.dur)]);
+  if(it.live)rows.push(['Live Photo','Yes']);
+  let h=`<h4>Info</h4><dl>${rows.map(([a,b])=>`<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`;
+  if(typeof m.lat==='number'&&typeof m.lon==='number'){const la=m.lat.toFixed(5),lo=m.lon.toFixed(5);h+=`<p><a href="https://www.openstreetmap.org/?mlat=${la}&amp;mlon=${lo}#map=15/${la}/${lo}" target="_blank" rel="noopener">Show where this was taken</a><small>${la}, ${lo} · opens in your browser</small></p>`}
+  if(!S.meta.has(it.k)&&it.kind==='photo')h+='<p><small>Reading camera details…</small></p>';
+  h+=facesInfo(it);
+  $('#vinfo').innerHTML=h;paintFaces($('#vinfo'));
+}
+function toggleInfo(){V.info=!V.info;lss('gal.info',V.info);$('#vinfo').hidden=!V.info;$('#vinf').classList.toggle('on',V.info);if(V.info&&curIt())fillInfo(curIt())}
+function favCur(){const it=curIt();if(!it)return;S.favs.has(it.rel)?S.favs.delete(it.rel):S.favs.add(it.rel);saveFavs();$('#vfav').classList.toggle('on',S.favs.has(it.rel));updTile(it.i);renderNav();if(S.coll.id==='fav')S.needRender=true}
+function stopShow(){if(V.timer){clearInterval(V.timer);V.timer=null}$('#vplay').innerHTML=`${ic('play')}<span class="tx">Slideshow</span>`}
+function toggleShow(){if(V.timer){stopShow();return}V.timer=setInterval(()=>{if(V.pos<S.list.length-1)vshow(V.pos+1);else stopShow()},4000);$('#vplay').innerHTML=`${ic('pause')}<span class="tx">Pause</span>`}
+$('#vclose').onclick=closeViewer;$('#vprev').onclick=()=>vshow(V.pos-1);$('#vnext').onclick=()=>vshow(V.pos+1);
+$('#vfav').onclick=favCur;
+$('#vinfo').addEventListener('click',e=>{const c=e.target.closest('[data-fchip]');if(c)faceChip(c.dataset.fchip)});$('#vinf').onclick=toggleInfo;$('#vplay').onclick=toggleShow;
+$('#vstrip').onclick=e=>{const b=e.target.closest('[data-p]');if(b)vshow(+b.dataset.p)};
+$('#vopen').onclick=()=>{const it=curIt();if(it&&HOST){HOST.openPath(it.rel).then(e=>{if(e)vmsg(e)});return}if(it&&it.src.path)D.shell.openPath(it.src.path).catch(e=>vmsg(errText(e)))};
+$('#vfolder').onclick=()=>{const it=curIt();if(it&&HOST){HOST.showInFolder(it.rel);return}if(it&&it.src.path)D.shell.showItemInFolder(it.src.path).catch(e=>vmsg(errText(e)))};
+$('#vlive').onclick=async()=>{const it=curIt();if(!it||!it.live)return;const tok=V.tok;
+  if(HOST){if(V.pinned&&V.pinned!==it.live.rel){HOST.release(V.pinned);V.pinned=null}const ok=await nativeHydrate(it.live,tok,true);if(tok!==V.tok)return;if(!ok){vmsg('iCloud couldn’t download this Live Photo’s video.');return}const v=$('#vvid'),im=$('#vimg');const back=()=>{v.pause();v.hidden=true;im.hidden=false};v.controls=false;v.muted=true;v.onended=back;v.onerror=()=>{back();vmsg('This Live Photo’s video can’t play here.')};v.src=fileUrl(it.live.rel);v.hidden=false;im.hidden=true;v.play().catch(()=>{});return}
+  if(S.disk&&!it.live.noFile){const v=$('#vvid'),im=$('#vimg');const back=()=>{v.pause();v.hidden=true;im.hidden=false};v.controls=false;v.muted=true;v.onended=back;v.onerror=()=>{back();it.live.noFile=true;if(tok===V.tok)$('#vlive').click()};v.src=fileUrl(it.live.rel);v.hidden=false;im.hidden=true;v.play().catch(()=>{});return}
+  try{const b0=await getBlob(it.live);if(tok!==V.tok)return;if(!(await canRead(b0))){const ok=await fetchFromCloud(it.live,tok);if(tok!==V.tok)return;if(!ok){vmsg(S.cloudErr==='nohelper'?'This Live Photo’s video is only in iCloud. Open Gallery from its Start menu shortcut to download it.':'iCloud couldn’t download this Live Photo’s video.');return}it.live.noFile=false;$('#vlive').click();return}const u=URL.createObjectURL(asMp4(b0));const v=$('#vvid'),im=$('#vimg');const back=()=>{v.pause();v.hidden=true;im.hidden=false;URL.revokeObjectURL(u)};v.controls=false;v.muted=true;v.onended=back;v.onerror=()=>{back();vmsg('This Live Photo’s video can’t play here.')};v.src=u;v.hidden=false;im.hidden=true;await v.play()}catch{vmsg('Couldn’t play the Live Photo.')}};
+{let sx=null;const st=$('#vstage');st.addEventListener('pointerdown',e=>{sx=e.clientX});st.addEventListener('pointerup',e=>{if(sx==null)return;const dx=e.clientX-sx;sx=null;if(Math.abs(dx)>60&&e.pointerType!=='mouse')vshow(V.pos+(dx<0?1:-1))})}
+
+/* ---------- events ---------- */
+function setView(v){if(S.view===v)return;S.view=v;lss('gal.view',v);render();$('#scroll').scrollTop=0}
+function go(kind,k){S.view=kind==='y'?'months':'days';lss('gal.view',S.view);render();requestAnimationFrame(()=>{const el=document.getElementById((kind==='y'?'yr-':'mo-')+k);if(el)el.scrollIntoView({block:'start'});else $('#scroll').scrollTop=0})}
+document.querySelector('.seg').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b)setView(b.dataset.v)});
+$('#view').addEventListener('click',e=>{
+  const pc=e.target.closest('.pc[data-pid]');if(pc){S.coll={t:'person',id:pc.dataset.pid};clearSel();renderNav();render();$('#scroll').scrollTop=0;return}
+  const gq=e.target.closest('[data-gq]');if(gq){const gid=gq.dataset.gid,to=gq.dataset.to,P=F.people.get(gid);
+    if(P&&pname(to)){if(gq.dataset.gq==='yes'){const core=[...F.faces.values()].filter(f=>f.p===gid).slice(0,4);for(const f of core)learn(f,to,true);confirmGroup(gid,to);mergePeople(gid,to);toast(`Added to ${pname(to)}`)}else{P.notp=(P.notp||[]).concat(to);P.sg=null}savePeople()}
+    const card=gq.closest('.pc');if(card)card.remove();else{S.coll=gq.dataset.gq==='yes'&&pname(to)?{t:'person',id:to}:S.coll;render()}renderNav();scheduleRematch();return}
+  const fb=e.target.closest('.fcb[data-pid]');if(fb){S.coll={t:'person',id:fb.dataset.pid};clearSel();renderNav();render();$('#scroll').scrollTop=0;return}
+  const pa=e.target.closest('[data-pact]');if(pa){const k=pa.dataset.pact;if(k==='check'){S.coll={t:'review',id:S.coll.id};render();$('#scroll').scrollTop=0}else if(k==='name')namePerson(S.coll.id);else if(k==='select'){S.selMode=true;document.body.classList.add('selmode');$('#selbtn').classList.add('on');$('#selbtn').textContent='Cancel';updSel();toast('Click the photos that aren’t this person, then choose “'+(pname(S.coll.id)?'Not '+pname(S.coll.id):'Remove from this group')+'”')}else mergeDialog(S.coll.id);return}
+  const rv=e.target.closest('[data-rv]');if(rv){const f=F.faces.get(rv.dataset.fid),pid=rv.dataset.pid;if(f&&pid){if(rv.dataset.rv==='yes'){learn(f,pid,true);f.no=(f.no||[]).filter(x=>x!==pid);F.neg.delete(pid);setFacePerson(f,pid,'user')}else rejectFace(f,pid);savePeople()}const card=rv.closest('.pc');if(card)card.remove();renderNav();scheduleRematch();if(!document.querySelector('#view .rv')){$('#view').innerHTML='<div class="busy"><div class="spin"></div><p>Learning from your answers…</p></div>'}return}
+  const c=e.target.closest('.card');if(c){go(c.dataset.go,c.dataset.k);return}
+  const t=e.target.closest('.t[data-i]');if(!t)return;const i=+t.dataset.i;
+  if(S.selMode||e.ctrlKey||e.metaKey||e.shiftKey){if(!S.selMode){S.selMode=true;document.body.classList.add('selmode');$('#selbtn').classList.add('on');$('#selbtn').textContent='Cancel'}toggleSel(i)}else openViewer(i);
+});
+$('#view').addEventListener('submit',e=>{if(e.target.id==='obf'){e.preventDefault();openRoot($('#path').value)}});
+$('#nav').addEventListener('click',async e=>{
+  const del=e.target.closest('[data-del]');
+  if(del){const a=del.dataset.del;const ok=await dlg(`<h4>Delete the album “${esc(a)}”?</h4><p>The photos stay in your library and in iCloud.</p><div class="row"><button class="ghost" data-v="">Cancel</button><button class="pri" data-v="yes">Delete album</button></div>`);if(ok!=='yes')return;delete S.albums[a];lss('gal.albums',S.albums);if(S.coll.t==='alb'&&S.coll.id===a){S.coll={t:'lib',id:'all'};render()}renderNav();return}
+  const n=e.target.closest('.ni');if(!n)return;
+  if(n.dataset.t==='new'){const a=await newAlbum();if(a){S.coll={t:'alb',id:a};clearSel();renderNav();render()}return}
+  S.coll={t:n.dataset.t,id:n.dataset.id};clearSel();renderNav();render();$('#scroll').scrollTop=0;document.body.classList.remove('side');
+});
+$('#menu').onclick=()=>document.body.classList.toggle('side');
+$('#selbtn').onclick=()=>{if(S.selMode){clearSel();return}S.selMode=true;document.body.classList.add('selmode');$('#selbtn').classList.add('on');$('#selbtn').textContent='Cancel';updSel()};
+$('#zoom').addEventListener('input',e=>{S.zoom=+e.target.value;lss('gal.zoom',S.zoom);$('#view').style.setProperty('--tile',ZOOM[S.zoom]+'px')});
+{let h;$('#q').addEventListener('input',e=>{clearTimeout(h);h=setTimeout(()=>{S.q=e.target.value;render();$('#scroll').scrollTop=0},220)})}
+async function detect(){const c=['~/Pictures/iCloud Photos/Photos','~/Pictures/iCloud Photos','~/iCloud Photos/Photos','~/iCloudPhotos/Photos'];for(const p of c){try{if(await D.fs.exists(p)){$('#path').value=p;S.err='';toast('Found your iCloud Photos folder. Choose Open library.');return}}catch(e){S.err=errText(e);try{S.perm=await D.permissions.state('full-access')}catch{}render();return}}toast('No iCloud Photos folder in the usual places. Check iCloud for Windows is signed in with Photos turned on.')}
+let idxRun=false;
+async function indexAll(){
+  if(idxRun){idxRun=false;updFoot();return}
+  idxRun=true;const todo=S.items.filter(it=>!S.meta.has(it.k));const total=todo.length;let done=0;updFoot();
+  if(!total){idxRun=false;updFoot();toast('Every photo’s date has already been read.');return}
+  const step=async()=>{while(idxRun&&todo.length){const it=todo.shift();try{if(mem.has(it.k)||await iget('thumbs',it.k)){const b=await getBlob(it);if(it.kind==='photo')saveMeta(it,await readExif(b));else saveMeta(it,{})}else await thumb(it)}catch{}if(!S.meta.has(it.k))saveMeta(it,{});done++;foot(`Reading dates… ${nf.format(done)} of ${nf.format(total)}`)}};
+  await Promise.all([step(),step()]);
+  const finished=!todo.length;idxRun=false;foot('');
+  if(finished&&S.dirty&&$('#vw').hidden)rebuild();else updFoot();
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;
+  if(a==='pick')pickFolder();
+  else if(a==='reopen')reopen();
+  else if(a==='install'&&D&&D.install)D.install.request().then(r=>{if(r==='installed')S.installState='installed';if(!S.raw.length)render();updFoot()}).catch(()=>{});
+  else if(a==='openapp'&&D&&D.install&&D.install.open)D.install.open().catch(()=>{});
+  else if(a==='perms'&&D&&D.permissions)D.permissions.manage().then(async()=>{try{S.perm=await D.permissions.state('full-access')}catch{}render()}).catch(()=>{});
+  else if(a==='detect')detect();
+  else if(a==='change')pickFolder();
+  else if(a==='rescan'){if(HOST)nativeRefresh();else if(S.handle&&S.granted)refresh();else if(S.handle)reopen();else pickFolder()}
+  else if(a==='index')indexAll();
+  else if(a==='icloud')icloudDialog();
+  else if(a==='facetoggle')faceToggle();
+  else if(a==='allgroups'){S.allGroups=true;render()}
+  else if(a==='review'){S.coll={t:'review',id:'all'};renderNav();render();$('#scroll').scrollTop=0}
+  else if(a==='disk')dlg(`<h4>Where is your photos folder?</h4><p>Videos play best when Gallery opens them straight from disk. Paste the folder’s full path from File Explorer’s address bar.</p><form><input value="${esc(S.disk||'')}" aria-label="Folder path" spellcheck="false"><div class="row"><button class="ghost" type="button" data-v="">Cancel</button><button class="pri" type="submit">Save</button></div></form>`).then(v=>{if(v){S.disk=v;lss('gal.disk',v);toast('Saved. Videos will open from that folder.')}});
+  else if(a==='resort')rebuild();
+});
+document.addEventListener('keydown',e=>{
+  if(!$('#dlg').hidden)return;
+  if(!$('#vw').hidden){
+    if(e.key==='ArrowRight'){e.preventDefault();vshow(V.pos+1)}else if(e.key==='ArrowLeft'){e.preventDefault();vshow(V.pos-1)}
+    else if(e.key==='Escape')closeViewer();else if(e.key==='f'||e.key==='F')favCur();else if(e.key==='i'||e.key==='I')toggleInfo();
+    else if(e.key===' '&&e.target.tagName!=='VIDEO'){e.preventDefault();toggleShow()}
+    return}
+  if((e.ctrlKey||e.metaKey)&&(e.key==='f'||e.key==='F')){e.preventDefault();$('#q').focus();return}
+  if(e.target.matches('input,textarea'))return;
+  if(e.key==='Escape'&&(S.sel.size||S.selMode)){clearSel();return}
+  const n='1234'.indexOf(e.key);if(n>=0&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&S.raw.length)setView(['years','months','days','all'][n]);
+});
+
+function drawIcon(){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');const g=x.createLinearGradient(0,0,0,256);g.addColorStop(0,'#ffb347');g.addColorStop(1,'#ff4f2e');x.fillStyle=g;x.beginPath();if(x.roundRect)x.roundRect(8,8,240,240,56);else x.rect(8,8,240,240);x.fill();x.fillStyle='#fff6e8';x.beginPath();x.arc(176,86,28,0,Math.PI*2);x.fill();x.fillStyle='rgba(60,20,10,.85)';x.beginPath();x.moveTo(30,212);x.lineTo(104,112);x.lineTo(158,184);x.lineTo(188,150);x.lineTo(228,212);x.closePath();x.fill();return c.toDataURL('image/png')}
+
+renderNav();render();
+(async()=>{
+  const ic=drawIcon();const l=document.querySelector('link[rel=icon]');if(l)l.href=ic;
+  if(HOST){nativeStart();return}
+  if(!FSA)return;
+  const h=await iget('app','root');if(!h)return;
+  let p='prompt';try{p=await h.queryPermission({mode:'read'})}catch{}
+  const lib=await iget('app','lib');
+  if(lib&&Array.isArray(lib.items)&&lib.items.length&&lib.root===h.name){
+    S.handle=h;S.granted=p==='granted';S.rootLabel=h.name;S.meta=await iall('meta');
+    build(lib.items.map(([rel,size,t0])=>mkItem(rel.split('/').pop(),rel,size,t0,{})));
+    if(S.granted)refresh();else $('#reconn').hidden=false;
+    return;
+  }
+  if(p==='granted')loadHandle(h);else{S.pending=h;render()}
+})();
+}
+</script>
+</body>
+</html>

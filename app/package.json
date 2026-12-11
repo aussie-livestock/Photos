@@ -1,0 +1,8 @@
+{
+  "name": "gallery",
+  "productName": "Gallery",
+  "version": "1.0.0",
+  "description": "Gallery: browse your iCloud Photos on Windows",
+  "main": "main.js",
+  "private": true
+}
