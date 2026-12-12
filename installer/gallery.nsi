@@ -1,4 +1,4 @@
-; Gallery 1.0.0 installer: installs for the current user (no admin needed), downloads the face
+; Gallery installer: installs for the current user (no admin needed), downloads the face
 ; recognition model, checks for iCloud for Windows, and adds Desktop and Start menu shortcuts.
 Unicode true
 !include "MUI2.nsh"
@@ -6,7 +6,7 @@ Unicode true
 !include "FileFunc.nsh"
 
 !define APP "Gallery"
-!define VER "1.0.0"
+!define VER "1.1.0"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Gallery"
 
 Name "${APP}"
@@ -19,7 +19,7 @@ SetCompressorDictSize 64
 BrandingText "${APP} ${VER}"
 ShowInstDetails show
 
-VIProductVersion "1.0.0.0"
+VIProductVersion "1.1.0.0"
 VIAddVersionKey "ProductName" "${APP}"
 VIAddVersionKey "FileDescription" "${APP} installer"
 VIAddVersionKey "FileVersion" "${VER}"
@@ -29,13 +29,13 @@ VIAddVersionKey "LegalCopyright" ""
 !define MUI_ICON "../app/gallery.ico"
 !define MUI_UNICON "../app/gallery.ico"
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TEXT "This will install ${APP} ${VER}, a photo gallery for your iCloud Photos on Windows.$\r$\n$\r$\nThe installer also downloads the face recognition model, checks that iCloud for Windows is set up, and adds a ${APP} icon to your desktop.$\r$\n$\r$\nIf ${APP} is open, it will be closed.$\r$\n$\r$\nClick Next to continue."
+!define MUI_WELCOMEPAGE_TEXT "This will install ${APP} ${VER}, a photo gallery for your iCloud Photos, OneDrive and Google Drive on Windows.$\r$\n$\r$\nThe installer also downloads the face recognition model, checks that iCloud for Windows is set up, and adds a ${APP} icon to your desktop.$\r$\n$\r$\nIf ${APP} is open, it will be closed.$\r$\n$\r$\nClick Next to continue."
 !define MUI_LICENSEPAGE_TEXT_TOP "Please read this before installing."
 !define MUI_LICENSEPAGE_BUTTON "I &agree"
 !define MUI_COMPONENTSPAGE_SMALLDESC
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Gallery.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Open ${APP} now"
-!define MUI_FINISHPAGE_TEXT "${APP} is installed.$\r$\n$\r$\nWhen it opens, it finds your iCloud Photos folder and offers to set up streaming of iCloud videos (optional; you sign in with your Apple Account)."
+!define MUI_FINISHPAGE_TEXT "${APP} is installed.$\r$\n$\r$\nWhen it opens, it finds your photo folders (iCloud Photos, OneDrive, Google Drive) and shows Sources & accounts, where you can add folders and sign in to stream videos (optional)."
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "notice.txt"

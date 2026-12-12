@@ -1,9 +1,11 @@
-// Gallery: a Windows photo library for iCloud Photos.
+// Gallery: a Windows photo library for iCloud Photos, OneDrive, Google Drive and other folders.
 // The window shows gallery.html; this process does the file work the page can't:
-// listing the library, reading files (which makes iCloud for Windows download them),
-// download progress, and opening files in Windows. It only touches files inside the chosen folder.
+// listing the library, reading files (which makes the cloud app download them),
+// download progress, and opening files in Windows. It only touches files inside the chosen folders.
 const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, safeStorage } = require('electron');
 const { ICloud } = require('./icloud');
+const { videoDate } = require('./viddate');
+const { OneDrive, GoogleDrive } = require('./clouds');
 const crypto = require('crypto');
 const { pathToFileURL } = require('url');
 const path = require('path');
@@ -29,6 +31,58 @@ let cfg = {};
 try { cfg = JSON.parse(fs.readFileSync(cfgFile(), 'utf8')); } catch { cfg = {}; }
 const saveCfg = () => { try { fs.writeFileSync(cfgFile(), JSON.stringify(cfg)); } catch { } };
 
+// ---- Library folders ("sources") ----
+// Source "0" is the first folder (normally iCloud Photos). Its files keep plain relative paths, so
+// everything already saved about them (people, favourites, dates) stays valid. Files in other
+// folders are named "@<id>/<path inside that folder>".
+function sources() {
+  if (!Array.isArray(cfg.sources)) { cfg.sources = []; if (cfg.root) cfg.sources.push({ id: '0', path: cfg.root }); saveCfg(); }
+  return cfg.sources;
+}
+const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
+const under = (p, base) => { if (!base) return null; const a = path.resolve(p).toLowerCase(), b = path.resolve(base).toLowerCase(); return a === b ? '' : a.startsWith(b + path.sep) ? path.resolve(p).slice(path.resolve(base).length + 1) : null; };
+// OneDrive (personal) keeps its folder in %OneDriveConsumer%; Google Drive for desktop shows "My Drive"
+// on its own drive letter (streaming) or in your user folder (mirroring).
+function oneDriveRoot() { return [process.env.OneDriveConsumer, process.env.OneDrive].find((p) => p && isDir(p)) || ''; }
+function googleDriveRoots() {
+  const out = [];
+  if (process.platform === 'win32') for (const l of 'DEFGHIJKLMNOPQRSTUVWXYZ') { const p = `${l}:\\My Drive`; if (isDir(p)) out.push(p); }
+  for (const p of [path.join(os.homedir(), 'My Drive'), path.join(os.homedir(), 'Google Drive', 'My Drive'), path.join(os.homedir(), 'Google Drive')]) if (isDir(p)) out.push(p);
+  return out;
+}
+// What kind of folder this is, and where it sits in that cloud (for OneDrive and Google Drive).
+function kindOf(p) {
+  if (/icloud ?photos/i.test(p)) return { kind: 'icloud', cloudPath: '' };
+  const od = oneDriveRoot(), r = under(p, od);
+  if (r != null) return { kind: 'onedrive', cloudPath: r.split(path.sep).join('/') };
+  const parts = path.resolve(p).split(path.sep), i = parts.findIndex((x) => /^my drive$/i.test(x));
+  if (i >= 0) return { kind: 'gdrive', cloudPath: parts.slice(i + 1).join('/') };
+  return { kind: 'folder', cloudPath: '' };
+}
+const KIND_LABEL = { icloud: 'iCloud Photos', onedrive: 'OneDrive', gdrive: 'Google Drive', folder: 'Folder' };
+function sourceInfo(s) { const k = kindOf(s.path); return { id: s.id, path: s.path, kind: k.kind, cloudPath: k.cloudPath, label: s.label || `${KIND_LABEL[k.kind]}${k.cloudPath ? ' · ' + k.cloudPath.split('/').pop() : ''}`, exists: isDir(s.path) }; }
+function suggestions() {
+  const have = sources().map((s) => path.resolve(s.path).toLowerCase());
+  const c = [detectRoot()];
+  const od = oneDriveRoot(); if (od) { const pics = ['Pictures', 'Photos'].map((x) => path.join(od, x)).find(isDir); c.push(pics || od); }
+  c.push(...googleDriveRoots());
+  return c.filter(Boolean).filter((p, i, a) => a.indexOf(p) === i && !have.includes(path.resolve(p).toLowerCase())).map((p) => ({ path: p, ...kindOf(p), label: KIND_LABEL[kindOf(p).kind] }));
+}
+function addSource(p) {
+  const list = sources();
+  if (list.some((s) => path.resolve(s.path).toLowerCase() === path.resolve(p).toLowerCase())) return null;
+  const id = list.length ? (list.some((s) => s.id === '0') ? 's' + (1 + Math.max(0, ...list.map((s) => Number(String(s.id).slice(1)) || 0))) : '0') : '0';
+  const s = { id, path: path.resolve(p) }; list.push(s); saveCfg(); return s;
+}
+function splitRel(rel) {
+  if (typeof rel !== 'string') throw new Error('Bad path');
+  const m = /^@([a-z0-9]+)\/([\s\S]*)$/.exec(rel);
+  const id = m ? m[1] : '0', r = m ? m[2] : rel;
+  const s = sources().find((x) => x.id === id);
+  if (!s) throw new Error('No library folder');
+  return { s, r };
+}
+
 function detectRoot() {
   const h = os.homedir();
   const c = [
@@ -38,16 +92,13 @@ function detectRoot() {
   ];
   return c.find(p => { try { return fs.statSync(p).isDirectory(); } catch { return false; } }) || '';
 }
-function root() {
-  if (cfg.root) { try { if (fs.statSync(cfg.root).isDirectory()) return cfg.root; } catch { } }
-  return '';
-}
-// Resolve a library-relative path, refusing anything outside the library folder.
+function root() { const s = sources()[0]; return s && isDir(s.path) ? s.path : ''; }
+// Resolve a library path to the file on disk, refusing anything outside its library folder.
 function full(rel) {
-  const r = root();
-  if (!r || typeof rel !== 'string') throw new Error('No library folder');
-  const p = path.resolve(r, rel);
-  if (p !== r && !p.startsWith(r + path.sep)) throw new Error('Outside library');
+  const { s, r } = splitRel(rel);
+  const base = path.resolve(s.path);
+  const p = path.resolve(base, r);
+  if (p !== base && !p.startsWith(base + path.sep)) throw new Error('Outside library');
   return p;
 }
 
@@ -71,9 +122,9 @@ app.whenReady().then(() => {
     // gal://stream/<id>: a video streamed from iCloud, with the player's byte ranges passed through.
     if (u.host === 'stream') {
       const hit = streams.get(u.pathname.replace(/^\/+/, ''));
-      if (!hit || !icloud) return new Response('Not found', { status: 404 });
+      if (!hit || (!hit.provider && !icloud)) return new Response('Not found', { status: 404 });
       try {
-        const r = await icloud.stream(hit, req.headers.get('range'));
+        const r = hit.provider ? await prov(hit.provider).stream(hit.id, req.headers.get('range')) : await icloud.stream(hit, req.headers.get('range'));
         const h = { 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' };
         for (const k of ['content-length', 'content-range']) { const v = r.headers.get(k); if (v) h[k] = v; }
         return new Response(r.body, { status: r.status, headers: h });
@@ -84,7 +135,7 @@ app.whenReady().then(() => {
     const r = await net.fetch(pathToFileURL(p).toString());
     return new Response(r.body, { status: r.status, headers: { 'content-type': MIME[path.extname(p).toLowerCase()] || 'application/octet-stream', 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' } });
   });
-  if (!root()) { const d = detectRoot(); if (d) { cfg.root = d; saveCfg(); } }
+  if (!sources().length) { const d = detectRoot(); if (d) addSource(d); }
   createWindow();
 });
 app.on('window-all-closed', () => app.quit());
@@ -104,10 +155,62 @@ ipcMain.handle('icloud:code', icTry(async (e, code) => {
   if (r.ok) ic().buildIndex((n) => { try { e.sender.send('icloud-index', n); } catch { } }).then(() => { try { e.sender.send('icloud-index', -1); } catch { } }).catch(() => { });
   return r;
 }));
+// Recorded dates for the whole library from iCloud: the saved list, or a fresh one when asked.
+ipcMain.handle('icloud:dates', icTry(async (e, maxAge) => {
+  const I = ic();
+  if (!I.status().signedIn) return { error: 'Not signed in', off: true };
+  let d = I.loadDates();
+  if (!d || Date.now() - d.at > (maxAge || 0)) {
+    try { d = await I.buildDateIndex((n, total) => { try { e.sender.send('icloud-dates', n, total); } catch { } }); }
+    catch (err) { if (!d) throw err; } // keep using the saved list if iCloud can't be reached
+  }
+  return { at: d.at, count: d.count, items: d.items };
+}));
+// ---- OneDrive and Google Drive (see clouds.js) ----
+// The app registrations (client IDs) for signing in live in oauth-config.json beside this file.
+let OCFG = {}; try { OCFG = JSON.parse(fs.readFileSync(path.join(__dirname, 'oauth-config.json'), 'utf8')); } catch { OCFG = {}; }
+const openAuth = (url) => shell.openExternal(url);
+let od = null, gd = null;
+const prov = (k) => k === 'onedrive' ? (od ||= new OneDrive({ dir: app.getPath('userData'), safeStorage, clientId: (OCFG.microsoft || {}).clientId, open: openAuth }))
+  : k === 'gdrive' ? (gd ||= new GoogleDrive({ dir: app.getPath('userData'), safeStorage, clientId: (OCFG.google || {}).clientId, clientSecret: (OCFG.google || {}).clientSecret, open: openAuth }))
+  : null;
+ipcMain.handle('cloud:status', icTry(() => ({ onedrive: prov('onedrive').status(), gdrive: prov('gdrive').status() })));
+ipcMain.handle('cloud:signin', icTry(async (_e, k) => { const P = prov(k); if (!P) return { error: 'Unknown service' }; const r = await P.signIn(); if (win) { if (win.isMinimized()) win.restore(); win.focus(); } return r; }));
+ipcMain.handle('cloud:cancel', icTry((_e, k) => { const P = prov(k); if (P) P.auth.cancel(); return { ok: true }; }));
+ipcMain.handle('cloud:signout', icTry((_e, k) => { const P = prov(k); if (P) P.signOut(); return { ok: true }; }));
+// Recorded dates for one OneDrive / Google Drive folder: [[path inside the folder (lower case), size, ms]]
+ipcMain.handle('cloud:dates', icTry(async (e, id, maxAge) => {
+  const s = sources().find((x) => x.id === id); if (!s) return { error: 'No such folder' };
+  const info = sourceInfo(s), P = prov(info.kind);
+  if (!P) return { error: 'Not a cloud folder', off: true };
+  if (!P.auth.signedIn()) return { error: 'Not signed in', off: true };
+  const d = await P.dates(id, info.cloudPath, maxAge || 0, (n) => { try { e.sender.send('cloud-dates', info.kind, n); } catch { } });
+  return { at: d.at, items: d.items.map((x) => [x[0], x[1], x[2]]) };
+}));
+
+// When a video on this PC was recorded, from its own metadata. Never used on iCloud placeholders,
+// because reading one would download it.
+ipcMain.handle('videodate', async (_e, rel) => {
+  try { const r = await videoDate(full(rel)); return r && r.d ? { d: r.d, src: r.src, dur: r.dur } : null; } catch { return null; }
+});
 ipcMain.handle('icloud:signout', icTry(() => { ic().signOut(); streams.clear(); return { ok: true }; }));
 ipcMain.handle('icloud:index', icTry(async (e) => { const x = await ic().buildIndex((n) => { try { e.sender.send('icloud-index', n); } catch { } }); return { videos: x.items.length }; }));
 // A link the video player can stream this file from, or why not.
 ipcMain.handle('icloud:video', icTry(async (_e, rel, size) => {
+  const { s, r } = splitRel(rel), info = sourceInfo(s);
+  if (info.kind === 'onedrive' || info.kind === 'gdrive') {
+    const P = prov(info.kind);
+    if (!P.auth.signedIn()) return { error: 'Not signed in', signIn: true, off: true };
+    let fid = P.find(s.id, r, size);
+    const d = P.loadList(s.id);
+    if (!fid && (!d || Date.now() - d.at > 10 * 60 * 1000)) { await P.dates(s.id, info.cloudPath, 0); fid = P.find(s.id, r, size); }
+    if (!fid) return { error: `This video isn’t in your ${P.name} list` };
+    const id = crypto.randomUUID();
+    streams.set(id, { provider: info.kind, id: fid });
+    if (streams.size > 50) streams.delete(streams.keys().next().value);
+    return { url: 'gal://stream/' + id };
+  }
+  if (info.kind !== 'icloud') return { error: 'Not a cloud folder', off: true };
   const I = ic();
   if (!I.status().signedIn) return { error: 'Not signed in', signIn: true, off: true };
   const hit = await I.findVideo(rel, size);
@@ -128,20 +231,41 @@ ipcMain.handle('islocal', async (_e, rel) => {
   return !(a & 0x400000) && !(a & 0x40000) && !(a & 0x1000); // recall on data access / on open, offline
 });
 
-ipcMain.handle('root:get', () => ({ root: root() }));
+ipcMain.handle('root:get', () => ({ root: root(), sources: sources().map(sourceInfo) }));
+// First folder (when there's none yet): pick it.
 ipcMain.handle('root:pick', async () => {
-  const r = await dialog.showOpenDialog(win, { title: 'Choose your iCloud Photos folder', defaultPath: root() || detectRoot() || app.getPath('pictures'), properties: ['openDirectory'] });
+  const r = await dialog.showOpenDialog(win, { title: 'Choose a photos folder', defaultPath: root() || detectRoot() || app.getPath('pictures'), properties: ['openDirectory'] });
   if (r.canceled || !r.filePaths[0]) return '';
-  cfg.root = r.filePaths[0]; saveCfg();
-  return cfg.root;
+  if (!sources().length) addSource(r.filePaths[0]); else { sources()[0].path = path.resolve(r.filePaths[0]); saveCfg(); }
+  return root();
 });
+ipcMain.handle('sources:get', () => ({ sources: sources().map(sourceInfo), suggestions: suggestions() }));
+// Add a folder: one of the suggestions, or one you pick.
+ipcMain.handle('sources:add', async (_e, p) => {
+  if (!p) {
+    const r = await dialog.showOpenDialog(win, { title: 'Add a photos folder', defaultPath: oneDriveRoot() || app.getPath('pictures'), properties: ['openDirectory'] });
+    if (r.canceled || !r.filePaths[0]) return { cancelled: true };
+    p = r.filePaths[0];
+  }
+  if (!isDir(p)) return { error: 'That folder doesn’t exist.' };
+  const s = addSource(p);
+  if (!s) return { error: 'That folder is already in your library.' };
+  // A folder inside another one would list the same files twice.
+  const clash = sources().find((x) => x !== s && (under(s.path, x.path) != null || under(x.path, s.path) != null));
+  if (clash) { cfg.sources = sources().filter((x) => x !== s); saveCfg(); return { error: 'That folder overlaps one already in your library: ' + clash.path }; }
+  return { ok: true, source: sourceInfo(s) };
+});
+ipcMain.handle('sources:remove', (_e, id) => { cfg.sources = sources().filter((x) => x.id !== id); saveCfg(); return { ok: true }; });
 
 // List every photo and video: [relativePath, size, modifiedMs]. Reads names and sizes only,
 // so nothing is downloaded from iCloud.
 ipcMain.handle('scan', async (e) => {
-  const r = root(); if (!r) return [];
-  const files = []; const dirs = [r];
+  const files = [];
   let lastSent = 0;
+  for (const src of sources()) {
+  const r = path.resolve(src.path); if (!isDir(r)) continue;
+  const pre = src.id === '0' ? '' : `@${src.id}/`;
+  const dirs = [r];
   while (dirs.length) {
     const d = dirs.pop();
     let ents = [];
@@ -158,9 +282,10 @@ ipcMain.handle('scan', async (e) => {
     for (let i = 0; i < toStat.length; i += 256) {
       const part = toStat.slice(i, i + 256);
       const st = await Promise.all(part.map(p => fsp.stat(p).catch(() => null)));
-      part.forEach((p, x) => { const s = st[x]; if (s && s.isFile()) files.push([path.relative(r, p).split(path.sep).join('/'), s.size, Math.round(s.mtimeMs)]); });
+      part.forEach((p, x) => { const s = st[x]; if (s && s.isFile()) files.push([pre + path.relative(r, p).split(path.sep).join('/'), s.size, Math.round(s.mtimeMs)]); });
       if (Date.now() - lastSent > 250) { lastSent = Date.now(); e.sender.send('scan-progress', files.length); }
     }
+  }
   }
   return files;
 });

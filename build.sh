@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds dist/Gallery-Setup-1.0.0.exe from this repository (Linux or WSL).
+# Builds dist/Gallery-Setup-1.1.0.exe from this repository (Linux or WSL).
 # Needs: curl, unzip, node 18+, npm, makensis (NSIS 3).
 set -euo pipefail
 cd "$(dirname "$0")"

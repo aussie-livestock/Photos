@@ -1,0 +1,4 @@
+{
+  "microsoft": { "clientId": "" },
+  "google": { "clientId": "", "clientSecret": "" }
+}

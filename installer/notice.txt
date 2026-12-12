@@ -1,15 +1,17 @@
-Gallery 1.0.0 - browse your iCloud Photos on Windows
+Gallery 1.1.0 - browse your iCloud Photos, OneDrive and Google Drive on Windows
 
 Please read before installing.
 
 WHAT GALLERY DOES
-Gallery shows the photos and videos in your iCloud Photos folder (from iCloud for Windows). It only reads that folder: it never moves, renames or deletes your photos. Faces are found and matched on this PC; nothing about your photos or faces is sent anywhere.
+Gallery shows the photos and videos in the folders you choose: iCloud Photos (from iCloud for Windows), OneDrive, Google Drive and any other folder. It only reads them: it never moves, renames or deletes your photos. Faces are found and matched on this PC; nothing about your photos or faces is sent anywhere.
 
 FACE RECOGNITION MODEL
 During installation, Gallery downloads the InsightFace "buffalo_l" face recognition model (about 290 MB) from InsightFace's own release page on GitHub. That model is published by InsightFace for NON-COMMERCIAL RESEARCH USE ONLY. By continuing you confirm you will use it only for personal, non-commercial purposes. You can untick the download on the next screen; face recognition then stays off until you run this installer again.
 
-STREAMING VIDEOS FROM ICLOUD (OPTIONAL)
+STREAMING VIDEOS AND RECORDED DATES FROM THE CLOUD (OPTIONAL)
 Gallery can play videos that are only in iCloud straight from Apple's servers. This uses the same unofficial sign-in route as iCloud.com, which Apple does not publish for other apps and may change at any time. Your Apple Account password goes only to Apple and is never saved; Gallery keeps the signed-in session encrypted by Windows, and only ever reads from iCloud. It requires "Access iCloud Data on the Web" to be on and Advanced Data Protection to be off. You can sign out at any time.
+
+You can also sign in to OneDrive (personal Microsoft accounts) and Google Drive, using Microsoft's and Google's own sign-in pages in your browser; Gallery never sees those passwords. Gallery asks only for read access, keeps the sign-in encrypted by Windows, and uses it to read recorded dates and stream videos that are only in the cloud. While Gallery's Google sign-in is awaiting Google's verification, only approved test accounts can sign in to Google Drive.
 
 THIRD-PARTY SOFTWARE
 Gallery is built on Electron (MIT licence) and uses ONNX Runtime Web (MIT), exifr (MIT), heic2any (MIT) and heic-to (LGPL-3.0, using libheif). Their licences are included with the app.
