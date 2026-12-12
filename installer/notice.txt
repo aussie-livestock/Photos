@@ -1,4 +1,4 @@
-Gallery 1.1.0 - browse your iCloud Photos, OneDrive and Google Drive on Windows
+Gallery 1.1.1 - browse your iCloud Photos, OneDrive and Google Drive on Windows
 
 Please read before installing.
 
@@ -11,7 +11,7 @@ During installation, Gallery downloads the InsightFace "buffalo_l" face recognit
 STREAMING VIDEOS AND RECORDED DATES FROM THE CLOUD (OPTIONAL)
 Gallery can play videos that are only in iCloud straight from Apple's servers. This uses the same unofficial sign-in route as iCloud.com, which Apple does not publish for other apps and may change at any time. Your Apple Account password goes only to Apple and is never saved; Gallery keeps the signed-in session encrypted by Windows, and only ever reads from iCloud. It requires "Access iCloud Data on the Web" to be on and Advanced Data Protection to be off. You can sign out at any time.
 
-You can also sign in to OneDrive (personal Microsoft accounts) and Google Drive, using Microsoft's and Google's own sign-in pages in your browser; Gallery never sees those passwords. Gallery asks only for read access, keeps the sign-in encrypted by Windows, and uses it to read recorded dates and stream videos that are only in the cloud. While Gallery's Google sign-in is awaiting Google's verification, only approved test accounts can sign in to Google Drive.
+You can also sign in to OneDrive (personal Microsoft accounts) using Microsoft's own sign-in page in your browser; Gallery never sees that password. Gallery asks only for read access, keeps the sign-in encrypted by Windows, and uses it to read recorded dates and stream videos that are only in OneDrive. Google Drive needs no sign-in: Gallery uses the Google Drive for desktop folder, and Google's app fetches files as you view them.
 
 THIRD-PARTY SOFTWARE
 Gallery is built on Electron (MIT licence) and uses ONNX Runtime Web (MIT), exifr (MIT), heic2any (MIT) and heic-to (LGPL-3.0, using libheif). Their licences are included with the app.

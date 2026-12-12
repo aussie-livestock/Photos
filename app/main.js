@@ -5,7 +5,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, safeStorage } = require('electron');
 const { ICloud } = require('./icloud');
 const { videoDate } = require('./viddate');
-const { OneDrive, GoogleDrive } = require('./clouds');
+const { OneDrive } = require('./clouds');
 const crypto = require('crypto');
 const { pathToFileURL } = require('url');
 const path = require('path');
@@ -166,19 +166,20 @@ ipcMain.handle('icloud:dates', icTry(async (e, maxAge) => {
   }
   return { at: d.at, count: d.count, items: d.items };
 }));
-// ---- OneDrive and Google Drive (see clouds.js) ----
+// ---- OneDrive (see clouds.js) ----
+// Google Drive needs no sign-in: Google Drive for desktop streams files on demand and can fetch just
+// part of a file, so Gallery reads its folder like any other (see 'readhead' below).
 // The app registrations (client IDs) for signing in live in oauth-config.json beside this file.
 let OCFG = {}; try { OCFG = JSON.parse(fs.readFileSync(path.join(__dirname, 'oauth-config.json'), 'utf8')); } catch { OCFG = {}; }
 const openAuth = (url) => shell.openExternal(url);
-let od = null, gd = null;
+let od = null;
 const prov = (k) => k === 'onedrive' ? (od ||= new OneDrive({ dir: app.getPath('userData'), safeStorage, clientId: (OCFG.microsoft || {}).clientId, open: openAuth }))
-  : k === 'gdrive' ? (gd ||= new GoogleDrive({ dir: app.getPath('userData'), safeStorage, clientId: (OCFG.google || {}).clientId, clientSecret: (OCFG.google || {}).clientSecret, open: openAuth }))
   : null;
-ipcMain.handle('cloud:status', icTry(() => ({ onedrive: prov('onedrive').status(), gdrive: prov('gdrive').status() })));
+ipcMain.handle('cloud:status', icTry(() => ({ onedrive: prov('onedrive').status() })));
 ipcMain.handle('cloud:signin', icTry(async (_e, k) => { const P = prov(k); if (!P) return { error: 'Unknown service' }; const r = await P.signIn(); if (win) { if (win.isMinimized()) win.restore(); win.focus(); } return r; }));
 ipcMain.handle('cloud:cancel', icTry((_e, k) => { const P = prov(k); if (P) P.auth.cancel(); return { ok: true }; }));
 ipcMain.handle('cloud:signout', icTry((_e, k) => { const P = prov(k); if (P) P.signOut(); return { ok: true }; }));
-// Recorded dates for one OneDrive / Google Drive folder: [[path inside the folder (lower case), size, ms]]
+// Recorded dates for one OneDrive folder: [[path inside the folder (lower case), size, ms]]
 ipcMain.handle('cloud:dates', icTry(async (e, id, maxAge) => {
   const s = sources().find((x) => x.id === id); if (!s) return { error: 'No such folder' };
   const info = sourceInfo(s), P = prov(info.kind);
@@ -188,6 +189,13 @@ ipcMain.handle('cloud:dates', icTry(async (e, id, maxAge) => {
   return { at: d.at, items: d.items.map((x) => [x[0], x[1], x[2]]) };
 }));
 
+// The first bytes of a file (where a photo keeps its camera date), without reading the rest. Used for
+// Google Drive folders, whose app fetches just the part that's asked for.
+ipcMain.handle('readhead', async (_e, rel, n) => {
+  let fh;
+  try { fh = await fsp.open(full(rel), 'r'); const b = Buffer.alloc(Math.min(Math.max(Number(n) || 0, 1024), 1024 * 1024)); const { bytesRead } = await fh.read(b, 0, b.length, 0); return b.subarray(0, bytesRead); }
+  catch { return null; } finally { if (fh) await fh.close().catch(() => { }); }
+});
 // When a video on this PC was recorded, from its own metadata. Never used on iCloud placeholders,
 // because reading one would download it.
 ipcMain.handle('videodate', async (_e, rel) => {
@@ -198,7 +206,7 @@ ipcMain.handle('icloud:index', icTry(async (e) => { const x = await ic().buildIn
 // A link the video player can stream this file from, or why not.
 ipcMain.handle('icloud:video', icTry(async (_e, rel, size) => {
   const { s, r } = splitRel(rel), info = sourceInfo(s);
-  if (info.kind === 'onedrive' || info.kind === 'gdrive') {
+  if (info.kind === 'onedrive') {
     const P = prov(info.kind);
     if (!P.auth.signedIn()) return { error: 'Not signed in', signIn: true, off: true };
     let fid = P.find(s.id, r, size);

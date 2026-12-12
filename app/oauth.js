@@ -1,4 +1,4 @@
-// Sign-in for OneDrive and Google Drive: the standard "app on your PC" OAuth flow.
+// Sign-in for OneDrive: the standard "app on your PC" OAuth flow.
 // Gallery opens the provider's own sign-in page in your web browser; after you approve, the browser
 // returns to a one-off address on this PC (http://127.0.0.1 or http://localhost with a random port)
 // that Gallery listens on for that moment only. PKCE protects the exchange. Gallery never sees your

@@ -472,7 +472,7 @@ function datesSoon(){setTimeout(async()=>{if(HOST.icloud&&!S.ic){try{const x=awa
 //  2. the file's own metadata (camera EXIF, or a video's QuickTime date), for files on this PC only
 //  3. a date in the file name
 // Anything without one is placed by the file's date.
-const DRANK={icloud:4,onedrive:4,gdrive:4,exif:3,video:3,name:2};
+const DRANK={icloud:4,onedrive:4,exif:3,video:3,name:2};
 function drank(m){return m&&m.d?(DRANK[m.ds]||3):0}
 function nameDate(name){
   // OneDrive-style "20230713_195314000_iOS" names are in UTC
@@ -503,7 +503,7 @@ async function recordedDates({fresh=false,quiet=false}={}){
         }
       }else if(r&&r.error&&!r.off&&!quiet)toast('Couldn’t get dates from iCloud: '+r.error);
     }
-    // 1b. OneDrive and Google Drive folders, by path inside the folder
+    // 1b. OneDrive folders, by path inside the folder
     if(HOST.cloud)for(const src of S.sources||[]){
       if(!cloudOn(src.kind)||src.kind==='icloud')continue;
       HOST.cloud.onDates((k,n)=>foot(`Getting recorded dates from ${CLOUD_NAME[k]}… ${nf.format(n)}`));
@@ -518,7 +518,9 @@ async function recordedDates({fresh=false,quiet=false}={}){
     let done=0;
     const step=async()=>{while(todo.length){const it=todo.shift();done++;if(done%25===0)foot(`Reading recorded dates from files… ${nf.format(done)} of ${nf.format(done+todo.length)}`);
       try{
-        if((await HOST.isLocal(it.rel))!==true){const n=mergeMeta(it,{nl:Date.now()});put.push([it.k,n]);continue}
+        const gd=srcKind(it.sid)==='gdrive';
+        if(gd&&it.kind!=='video'){const h=await HOST.readHead(it.rel,256*1024);if(h){const m=await readExif(new Blob([h]));const n=mergeMeta(it,{...m,x:0,nl:Date.now()});put.push([it.k,n]);if(m.d)set(it,m.d,'exif')}continue}
+        if(!gd&&(await HOST.isLocal(it.rel))!==true){const n=mergeMeta(it,{nl:Date.now()});put.push([it.k,n]);continue}
         if(it.kind==='video'){const v=await HOST.videoDate(it.rel);if(v&&v.d)set(it,v.d,'video')}
         else{const m=await readExif(await getBlob(it));const n=mergeMeta(it,m);put.push([it.k,n]);if(m.d)set(it,m.d,'exif')}
       }catch{}
@@ -535,7 +537,8 @@ async function recordedDates({fresh=false,quiet=false}={}){
 }
 /* ---------- sources & accounts ---------- */
 // Your photo folders (any mix of iCloud Photos, OneDrive, Google Drive and others, shown as one
-// timeline) and the cloud accounts used to stream videos and read recorded dates.
+// timeline) and the cloud accounts used to stream videos and read recorded dates. Google Drive needs
+// no account here: its desktop app streams the files itself.
 async function sourcesDialog(){
   document.addEventListener('keydown',icKey,true);
   let changed=false;
@@ -547,7 +550,7 @@ async function sourcesDialog(){
     const sug=(r.suggestions||[]).map(x=>`<li><div><b>${esc(KN[x.kind]||'Folder')}</b><small>${esc(x.path)}</small></div><button class="ghost" data-x="add" data-p="${esc(x.path)}">Add</button></li>`).join('');
     const acct=(k,name)=>{const st=k==='icloud'?S.ic:(S.cs||{})[k]||{};
       const txt=st.signedIn?`Signed in${st.account?' as '+esc(st.account):''}`:k!=='icloud'&&st.configured===false?'Not set up in this copy of Gallery':'Not signed in';
-      const btn=k==='icloud'?`<button class="ghost" data-x="icloud">${st.signedIn?'Manage':'Sign in'}</button>`:st.signedIn?`<button class="ghost" data-x="out" data-k="${k}">Sign out</button>`:`<button class="ghost" data-x="in" data-k="${k}"${st.configured===false?' disabled':''}>Sign in</button>`;
+      const btn=k==='icloud'?`<button class="ghost" data-x="icloud">${st.signedIn?'Manage':'Sign in'}</button>`:st.signedIn?`<button class="ghost" data-x="out" data-k="${k}">Sign out</button>`:st.configured===false?`<button class="ghost" data-x="nosetup" data-k="${k}" style="opacity:.5">Sign in</button>`:`<button class="ghost" data-x="in" data-k="${k}">Sign in</button>`;
       return `<li><div><b>${name}</b><small>${txt}</small></div>${btn}</li>`};
     const b=icBox(`<h4>Sources &amp; accounts</h4>
       <p class="fine">Gallery shows every folder below as one timeline, sorted by the date each photo and video was recorded.</p>
@@ -555,7 +558,8 @@ async function sourcesDialog(){
       ${sug?`<p class="fine">Found on this PC:</p><ul class="srcl">${sug}</ul>`:''}
       <button class="link" data-x="pick">Add another folder…</button>
       <h5>Accounts</h5><p class="fine">Signing in lets Gallery stream videos that are only in the cloud and sort by recorded date without downloading. It only ever reads.</p>
-      <ul class="srcl">${acct('icloud','iCloud')}${acct('onedrive','OneDrive')}${acct('gdrive','Google Drive')}</ul>
+      <ul class="srcl">${acct('icloud','iCloud')}${acct('onedrive','OneDrive')}</ul>
+      <p class="fine">Google Drive needs no sign-in: add its folder above and the Google Drive app streams videos and photos as you view them.</p>
       <p class="err" id="icerr">${esc(msg||'')}</p><div class="row"><button class="pri" data-x="close">Done</button></div>`);
     b.onclick=async e=>{const x=e.target.closest('[data-x]');if(!x||x.disabled)return;const a=x.dataset.x;
       if(a==='close'){icClose();if(changed)reloadSources();return}
@@ -564,6 +568,7 @@ async function sourcesDialog(){
       if(a==='rm'){const ok=confirm('Remove this folder from Gallery? The photos stay where they are; Gallery just stops showing them.');if(!ok)return;await HOST.removeSource(x.dataset.id);changed=true;return draw()}
       if(a==='in'){x.disabled=true;x.textContent='Finish in your browser…';$('#icerr').textContent='';const k=x.dataset.k;const r2=await HOST.cloud.signIn(k);if(r2.error&&r2.error!=='cancelled')return draw(r2.error);await draw();if(r2.ok)recordedDates({quiet:true});return}
       if(a==='out'){await HOST.cloud.signOut(x.dataset.k);return draw()}
+      if(a==='nosetup'){$('#icerr').textContent=`OneDrive sign-in needs this copy of Gallery to include its app registration ID, which hasn’t been added yet.`;return}
     };
     $('#dlg').onclick=e=>{if(e.target===$('#dlg')){icClose();if(changed)reloadSources()}};
   };
@@ -627,10 +632,10 @@ async function icDone(){
   HOST.icloud.onIndex(n=>{const e=$('#icprog');if(!e)return;e.textContent=n<0?'Your videos are listed and ready to stream.':`Listing your iCloud videos… ${nf.format(n)}`});
 }
 // Try to stream this video from iCloud. Returns true if it's playing, false to fall back to downloading.
-// Stream this video from its cloud (iCloud, OneDrive or Google Drive). Returns true if it's playing,
+// Stream this video from its cloud (iCloud or OneDrive). Returns true if it's playing,
 // false to fall back to downloading.
 const CLOUD_NAME={icloud:'iCloud',onedrive:'OneDrive',gdrive:'Google Drive'};
-function cloudOn(kind){return kind==='icloud'?!!(S.ic&&S.ic.signedIn):(kind==='onedrive'||kind==='gdrive')?!!(S.cs&&S.cs[kind]&&S.cs[kind].signedIn):false}
+function cloudOn(kind){return kind==='icloud'?!!(S.ic&&S.ic.signedIn):kind==='onedrive'?!!(S.cs&&S.cs.onedrive&&S.cs.onedrive.signedIn):false}
 async function streamVideo(it,tok){
   const kind=srcKind(it.sid),name=CLOUD_NAME[kind];
   if(!(HOST&&HOST.icloud&&cloudOn(kind)))return false;
@@ -785,7 +790,7 @@ function vidThumbUrl(url){return new Promise(res=>{const v=document.createElemen
 function rethumb(it){if(mem.has(it.k))return;S.broken.delete(it.k);S.why.delete(it.k);document.querySelectorAll(`[data-i="${it.i}"]`).forEach(e=>{e.classList.remove('vx','x');e.removeAttribute('title')});thumb(it).then(u=>{if(u)paintAll(it.i)})}
 async function makeThumb(it){
   let wj=null;if(HOST){try{wj=await HOST.shellThumb(it.rel)}catch{}if(!(wj&&wj.length>1500))wj=null}
-  if(HOST&&it.kind==='photo'&&wj){if(!(S.meta.get(it.k)||{}).x&&HOST.isLocal&&(await HOST.isLocal(it.rel))===true){try{const b=await getBlob(it);saveMeta(it,await readExif(b))}catch{}}return{blob:new Blob([wj],{type:'image/jpeg'})}}
+  if(HOST&&it.kind==='photo'&&wj){if(!(S.meta.get(it.k)||{}).x&&srcKind(it.sid)!=='gdrive'&&HOST.isLocal&&(await HOST.isLocal(it.rel))===true){try{const b=await getBlob(it);saveMeta(it,await readExif(b))}catch{}}return{blob:new Blob([wj],{type:'image/jpeg'})}}
   if(HOST&&it.kind==='video'){if(wj)return{blob:new Blob([wj],{type:'image/jpeg'})};const r=await vidThumbUrl(fileUrl(it.rel));if(!r)return{err:'only in iCloud. Open it to download it'};saveMeta(it,{dur:r.dur,w:r.w,h:r.h});return{blob:r.blob}}
   if(it.kind==='video'&&it.size>400e6){saveMeta(it,{});return{err:'video too large'}}
   let blob;try{blob=await getBlob(it)}catch(e){return{err:'couldn’t read the file ('+(e&&e.name||e)+'). iCloud may still be downloading it'}}
@@ -1309,11 +1314,11 @@ function onboard(){
   const desk=false;
   const inst=S.installState==='available'?'<button class="sec" data-act="install">Install as Windows app</button>':(S.installState==='installed'&&D&&D.install&&D.install.open)?'<button class="sec" data-act="openapp">Open the installed app</button>':'';
   return `<div class="ob"><div class="obart" aria-hidden="true"><i class="p1"></i><i class="p2"></i><i class="p3"></i></div><div class="obtxt">
-  <h2>Open your iCloud Photos</h2>
-  <p>Gallery reads the photos that iCloud for Windows keeps in your Pictures folder and lays them out by year, month and day, with favourites, albums and folders alongside.</p>
+  <h2>${HOST?'Open your photos':'Open your iCloud Photos'}</h2>
+  <p>${HOST?'Gallery shows the photos and videos in the folders you choose: iCloud Photos, OneDrive, Google Drive or any other folder. It lays them out as one timeline by year, month and day, with favourites, albums and people alongside.':'Gallery reads the photos that iCloud for Windows keeps in your Pictures folder and lays them out by year, month and day, with favourites, albums and folders alongside.'}</p>
   ${S.err?`<p class="err">${esc(S.err)}</p>`:''}
   ${desk?`<form id="obf" class="pathf"><label for="path">Photos folder</label><div class="prow"><input id="path" value="${esc(ls('gal.root','')||'~/Pictures/iCloud Photos/Photos')}" spellcheck="false" autocomplete="off"><button class="pri" type="submit">Open library</button></div><button type="button" class="link" data-act="detect">Find my iCloud Photos folder</button>${S.perm==='denied'?' · <button type="button" class="link" data-act="perms">Change permissions</button>':''}</form><p class="fine">The first time, Claude asks whether Gallery may read files on this computer. Gallery only reads: it never moves, renames or deletes your photos.</p>`
-  :HOST?`<div class="obbtns"><button class="pri" data-act="pick">Choose iCloud Photos folder…</button></div><p class="fine">It’s usually <b>iCloudPhotos › iCloud Photos › Photos</b> in your user folder, or <b>Pictures › iCloud Photos › Photos</b>. Gallery remembers it and only reads it: it never moves, renames or deletes your photos.</p>`
+  :HOST?`<div class="obbtns"><button class="pri" data-act="${HOST.sources?'sources':'pick'}">Select your image folder(s)…</button></div><p class="fine">You can add as many folders as you like, and Gallery suggests any iCloud Photos, OneDrive or Google Drive folders it finds. It only reads them: it never moves, renames or deletes your photos.</p>`
   :`<div class="obbtns">${S.pending?`<button class="pri" data-act="reopen">Open ${esc(S.pending.name)}</button><button class="sec" data-act="pick">Choose another folder…</button>`:'<button class="pri" data-act="pick">Choose iCloud Photos folder…</button>'}</div><p class="fine">${S.pending?'Edge asks once per session whether Gallery may view this folder. Choose “Allow”.':'It’s usually <b>Pictures › iCloud Photos › Photos</b>, or <b>iCloudPhotos › Photos</b> in your user folder. Gallery remembers the folder and only reads it: it never moves, renames or deletes your photos.'}</p>`}
   <p class="tip">Tip: if iCloud for Windows offers “Download High Efficiency originals if available” under Photos › Options, untick it. New photos then arrive as JPEG, which open faster here than HEIC.</p>
   </div></div>`;
@@ -1417,6 +1422,7 @@ async function vshow(pos){
   if(it.kind==='video')im.hidden=true;
   const th=mem.get(it.k);if(th)im.src=th;else thumb(it).then(u=>{if(u&&tok===V.tok&&!im.dataset.full)im.src=u});
   if(V.info)fillInfo(it);
+  if(HOST&&it.kind==='video'&&srcKind(it.sid)==='gdrive'&&V.noFile!==it.k){im.hidden=true;vv.hidden=false;vv.onerror=()=>{if(tok!==V.tok)return;vv.onerror=null;V.noFile=it.k;vshow(V.pos)};vv.src=fileUrl(it.rel);vv.play().catch(()=>{});return}
   if(HOST&&it.kind==='video'){im.hidden=true;if(V.noStream!==it.k&&await streamVideo(it,tok))return;if(tok!==V.tok)return;const ok=await nativeHydrate(it,tok,true);if(tok!==V.tok)return;if(!ok){vmsg(`${CLOUD_NAME[srcKind(it.sid)]||'Windows'} couldn’t download ${it.name}${S.cloudErr?': '+S.cloudErr:''}.`);return}rethumb(it);vv.hidden=false;vv.onerror=()=>{if(tok===V.tok){const er=vv.error;vmsg(`This video can’t play here (error ${er?er.code:'?'}). Use “Open in default app”.`)}};vv.src=fileUrl(it.rel);vv.play().catch(()=>{});return}
   if(it.kind==='video'&&S.disk&&V.noFile!==it.k){im.hidden=true;vv.hidden=false;vv.onerror=()=>{if(tok!==V.tok)return;vv.onerror=null;V.noFile=it.k;vshow(V.pos)};vv.src=fileUrl(it.rel);vv.play().catch(()=>{});return}
   if(HOST&&it.kind==='photo'){const ok=await nativeHydrate(it,tok);if(tok!==V.tok)return;if(!ok){vmsg(`${CLOUD_NAME[srcKind(it.sid)]||'Windows'} couldn’t download ${it.name}${S.cloudErr?': '+S.cloudErr:''}.`);return}}
@@ -1433,7 +1439,7 @@ async function vshow(pos){
 }
 function fillInfo(it){
   const m=S.meta.get(it.k)||{};
-  const rows=[['Date',fFull.format(m.d||it.t)+' '+(m.d?({icloud:'(recorded, from iCloud)',onedrive:'(recorded, from OneDrive)',gdrive:'(recorded, from Google Drive)',exif:'(recorded, from the camera)',video:'(recorded, from the video)',name:'(from the file name)'}[m.ds]||'(recorded)'):'(file date)')],['File',it.name],...((S.sources||[]).length>1?[['Source',srcLabel(it.sid)]]:[]),['Folder',(it.sid==='0'?it.dir:it.srel.includes('/')?it.srel.slice(0,it.srel.lastIndexOf('/')):'')||'Top folder'],['Size',fmtSize(it.size)]];
+  const rows=[['Date',fFull.format(m.d||it.t)+' '+(m.d?({icloud:'(recorded, from iCloud)',onedrive:'(recorded, from OneDrive)',exif:'(recorded, from the camera)',video:'(recorded, from the video)',name:'(from the file name)'}[m.ds]||'(recorded)'):'(file date)')],['File',it.name],...((S.sources||[]).length>1?[['Source',srcLabel(it.sid)]]:[]),['Folder',(it.sid==='0'?it.dir:it.srel.includes('/')?it.srel.slice(0,it.srel.lastIndexOf('/')):'')||'Top folder'],['Size',fmtSize(it.size)]];
   if(m.w&&m.h)rows.push(['Dimensions',`${m.w} × ${m.h}`]);
   const cam=m.model&&m.make&&m.model.startsWith(m.make)?m.model:[m.make,m.model].filter(Boolean).join(' ');if(cam)rows.push(['Camera',cam]);
   if(m.lens)rows.push(['Lens',m.lens]);

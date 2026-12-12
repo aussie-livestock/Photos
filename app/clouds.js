@@ -1,8 +1,7 @@
-// OneDrive (personal Microsoft accounts) and Google Drive: recorded dates and video streaming.
-// Both work the same way for Gallery: after you sign in, Gallery lists the photos and videos under
-// the folder you added (names, sizes, recorded dates) so it can sort them without downloading
-// anything, and it can stream a video that's only in the cloud. Read-only: nothing in OneDrive or
-// Google Drive is ever changed.
+// OneDrive (personal Microsoft accounts): recorded dates and video streaming. After you sign in,
+// Gallery lists the photos and videos under the OneDrive folder you added (names, sizes, recorded
+// dates) so it can sort them without downloading anything, and it can stream a video that's only in
+// the cloud. Read-only: nothing in OneDrive is ever changed.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -96,62 +95,4 @@ class OneDrive extends Provider {
   }
 }
 
-/* ---------------- Google Drive (Drive API v3) ---------------- */
-// Google's photo time ("2019:05:06 07:08:09") is the camera's local time, like EXIF.
-function exifTime(s) {
-  const m = /^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/.exec(String(s || ''));
-  if (!m) return 0;
-  const t = +new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
-  return isFinite(t) && t > Date.UTC(1990, 0, 1) ? t : 0;
-}
-class GoogleDrive extends Provider {
-  constructor({ dir, safeStorage, clientId, clientSecret, open, endpoints }) {
-    super('Google Drive', dir, 'gdrive');
-    const ep = endpoints || {};
-    this.api = ep.drive || 'https://www.googleapis.com/drive/v3';
-    this.auth = new OAuthSession({
-      name: 'Google Drive', file: path.join(dir, 'gdrive-session.bin'), safeStorage, clientId, clientSecret, open,
-      authorizeUrl: ep.auth || 'https://accounts.google.com/o/oauth2/v2/auth', tokenUrl: ep.token || 'https://oauth2.googleapis.com/token',
-      host: '127.0.0.1', scope: 'https://www.googleapis.com/auth/drive.readonly', extraAuth: { access_type: 'offline', prompt: 'consent' },
-    });
-  }
-  async accountName() { const j = await this.auth.json(`${this.api}/about?fields=user(displayName,emailAddress)`); return (j.user && (j.user.emailAddress || j.user.displayName)) || ''; }
-  async all(q, fields, onPage) {
-    const out = [];
-    let token = '';
-    for (let n = 0; n < 2000; n++) {
-      const u = new URL(`${this.api}/files`);
-      u.searchParams.set('q', q); u.searchParams.set('fields', `nextPageToken,files(${fields})`);
-      u.searchParams.set('pageSize', '1000'); u.searchParams.set('spaces', 'drive'); u.searchParams.set('corpora', 'user');
-      if (token) u.searchParams.set('pageToken', token);
-      const j = await this.auth.json(u.toString());
-      out.push(...(j.files || []));
-      if (onPage) onPage(out.length);
-      token = j.nextPageToken; if (!token) break;
-    }
-    return out;
-  }
-  // Every photo and video in My Drive, placed by its folder path, keeping those under the folder.
-  async list(cloudPath, onProgress) {
-    const base = norm(cloudPath);
-    const root = (await this.auth.json(`${this.api}/files/root?fields=id`)).id;
-    const folders = new Map();
-    for (const f of await this.all("mimeType='application/vnd.google-apps.folder' and trashed=false", 'id,name,parents')) folders.set(f.id, f);
-    const pathOf = (id) => { const parts = []; for (let i = 0; id && id !== root && i < 100; i++) { const f = folders.get(id); if (!f) return null; parts.unshift(f.name); id = f.parents && f.parents[0]; } return id === root ? parts.join('/') : null; };
-    const items = [];
-    const files = await this.all("trashed=false and (mimeType contains 'image/' or mimeType contains 'video/')", 'id,name,size,mimeType,parents,imageMediaMetadata(time),videoMediaMetadata(durationMillis)', (n) => onProgress && onProgress(n));
-    for (const f of files) {
-      const dirp = f.parents && f.parents[0] ? pathOf(f.parents[0]) : null;
-      if (dirp == null) continue;
-      let full = norm(dirp ? `${dirp}/${f.name}` : f.name);
-      if (base) { if (!full.startsWith(base + '/')) continue; full = full.slice(base.length + 1); }
-      items.push([full, Number(f.size) || 0, exifTime(f.imageMediaMetadata && f.imageMediaMetadata.time), f.id]);
-    }
-    return items;
-  }
-  async stream(id, range) {
-    const h = range ? { Range: range } : {};
-    return this.auth.api(`${this.api}/files/${encodeURIComponent(id)}?alt=media&acknowledgeAbuse=false`, { headers: h, signal: null });
-  }
-}
-module.exports = { OneDrive, GoogleDrive, norm, exifTime };
+module.exports = { OneDrive, norm };

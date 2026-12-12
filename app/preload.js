@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld('galleryHost', {
     onDates: (f) => { listeners.set('cloud-dates', f); },
   },
   videoDate: (rel) => ipcRenderer.invoke('videodate', rel),
+  readHead: (rel, n) => ipcRenderer.invoke('readhead', rel, n),
   icloud: {
     status: () => ipcRenderer.invoke('icloud:status'),
     signIn: (account, password) => ipcRenderer.invoke('icloud:signin', account, password),

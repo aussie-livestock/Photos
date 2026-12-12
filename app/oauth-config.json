@@ -1,4 +1,5 @@
 {
-  "microsoft": { "clientId": "" },
-  "google": { "clientId": "", "clientSecret": "" }
+  "microsoft": {
+    "clientId": "d5f00f8c-1eed-4c5a-9aa1-20f28d203b4e"
+  }
 }
