@@ -299,7 +299,7 @@ class ICloud {
       const items = [], seen = new Set(), stats = [], zones = await this.zones();
       let total = 0;
       for (let zi = 0; zi < zones.length; zi++) {
-        const Z = zones[zi], before0 = items.length;
+        const Z = zones[zi], before0 = real();
         // How many videos iCloud says this library has, so the listing knows when it's complete.
         let count = 0;
         try {
@@ -317,7 +317,7 @@ class ICloud {
             desiredKeys: ['resOriginalRes', 'resOriginalFileType', 'filenameEnc', 'assetDate', 'masterRef', 'itemType', 'recordName', 'recordType'],
             resultsLimit: 200,
           }, { db: Z.db });
-          const recs = data.records || [], masters = new Map(), before = items.length;
+          const recs = data.records || [], masters = new Map(), before = real();
           let assets = 0;
           for (const r of recs) if (r.recordType === 'CPLMaster') masters.set(r.recordName, r);
           for (const r of recs) {
@@ -334,7 +334,7 @@ class ICloud {
           if (onProgress) onProgress(items.length);
           return { assets, added };
         };
-        const done = () => count && items.length - before0 >= count;
+        const done = () => count && real() - before0 >= count;
         // Forwards from the start; stop at a short page or when pages stop adding anything new.
         let offset = 0, empty = 0;
         for (let n = 0; n < 600 && !done(); n++) {
@@ -362,13 +362,18 @@ class ICloud {
   // The date every photo and video was taken, as iCloud records it (the date Photos on iPhone sorts
   // by), with each one's name and size, from your library and any Shared Library. Listing ~70,000
   // items takes a few hundred requests, so it's kept and only redone when asked or when it's old.
-  async buildDateIndex(onProgress) {
+  // Recorded dates for every photo and video in iCloud. With newOnly, only the newest are fetched,
+  // stopping once a page holds nothing new, and added to the saved list; otherwise the whole list.
+  async buildDateIndex(onProgress, { newOnly = false } = {}) {
     if (this.dating) return this.dating;
+    const saved = newOnly ? this.loadDates() : null;
+    if (newOnly && (!saved || saved.v !== 4)) newOnly = false; // older saved lists lack record IDs or Live Photo videos
     this.dating = (async () => {
-      const zones = await this.zones(), items = [], seen = new Set();
+      const zones = await this.zones(), items = newOnly ? saved.items.slice() : [], seen = new Set(newOnly ? saved.items.map((x) => x[3]) : []);
+      const real = () => items.reduce((n, x) => n + (x[4] === 'L' ? 0 : 1), 0); // Live Photo videos aren't counted by iCloud
       let total = 0;
       for (let zi = 0; zi < zones.length; zi++) {
-        const Z = zones[zi], before0 = items.length;
+        const Z = zones[zi], before0 = real();
         let count = 0;
         try {
           const c = await this.ck('query/batch', { batch: [{ resultsLimit: 1, query: { recordType: 'HyperionIndexCountLookup', filterBy: { fieldName: 'indexCountID', comparator: 'IN', fieldValue: { type: 'STRING_LIST', value: ['CPLAssetByAssetDateWithoutHiddenOrDeleted'] } } }, zoneWide: true, zoneID: Z.zoneID }] }, { internal: true, db: Z.db });
@@ -384,13 +389,13 @@ class ICloud {
                   { comparator: 'EQUALS', fieldName: 'direction', fieldValue: { type: 'STRING', value: dir } },
                   { comparator: 'EQUALS', fieldName: 'startRank', fieldValue: { type: 'INT64', value: offset } }] },
                 zoneID: Z.zoneID,
-                desiredKeys: ['filenameEnc', 'resOriginalRes', 'assetDate', 'masterRef', 'recordName', 'recordType'],
+                desiredKeys: ['filenameEnc', 'resOriginalRes', 'resOriginalVidComplRes', 'assetDate', 'masterRef', 'recordName', 'recordType'],
                 resultsLimit: 200,
               }, { db: Z.db });
               break;
             } catch (e) { if (e.signIn || tries >= 3) throw e; await new Promise((r) => setTimeout(r, 2000 * (tries + 1))); } // iCloud busy: wait, try again
           }
-          const recs = data.records || [], masters = new Map(), before = items.length;
+          const recs = data.records || [], masters = new Map(), before = real();
           let assets = 0;
           for (const r of recs) if (r.recordType === 'CPLMaster') masters.set(r.recordName, r);
           for (const r of recs) {
@@ -398,15 +403,33 @@ class ICloud {
             assets++;
             const f = r.fields || {}, mref = f.masterRef && f.masterRef.value && f.masterRef.value.recordName;
             const m = mref && masters.get(mref);
-            if (!m || seen.has(zi + ':' + r.recordName) || !f.assetDate) continue;
-            seen.add(zi + ':' + r.recordName);
+            const id = (Z.zoneID.zoneName || zi) + ':' + r.recordName;
+            if (!m || seen.has(id) || !f.assetDate) continue;
+            seen.add(id);
             const mf = m.fields || {}, res = mf.resOriginalRes && mf.resOriginalRes.value;
-            items.push([decodeName(mf.filenameEnc && mf.filenameEnc.value), res ? res.size : 0, f.assetDate.value]);
+            const name = decodeName(mf.filenameEnc && mf.filenameEnc.value);
+            items.push([name, res ? res.size : 0, f.assetDate.value, id]);
+            // A Live Photo's video isn't an item of its own in iCloud: it's stored with the photo.
+            // iCloud for Windows saves it beside the photo as <name>.MOV, so list it under that name
+            // with its own size and the photo's date, marked 'L' so it can be paired with the photo.
+            // Also kept: where the video is in iCloud (record and zone), and which photo it belongs
+            // to (name and size), so PhotosNext can stream it when the photo is opened.
+            const vc = mf.resOriginalVidComplRes && mf.resOriginalVidComplRes.value;
+            if (vc && vc.size && name) items.push([name.replace(/\.[^.]+$/, '') + '.MOV', vc.size, f.assetDate.value, id + ':v', 'L', m.recordName, zi, name, res ? res.size : 0]);
           }
-          if (onProgress) onProgress(items.length, total);
-          return { assets, added: items.length - before };
+          if (onProgress) onProgress(real(), total);
+          return { assets, added: real() - before };
         };
-        const done = () => count && items.length - before0 >= count;
+        if (newOnly) { // newest first, until a page brings nothing new
+          let offset = count - 1;
+          for (let n = 0; n < 50 && offset >= 0; n++) {
+            const { assets, added } = await page('DESCENDING', offset);
+            if (!added || assets < 1) break;
+            offset -= Math.max(assets, 1);
+          }
+          continue;
+        }
+        const done = () => count && real() - before0 >= count;
         let offset = 0, empty = 0;
         for (let n = 0; n < 5000 && !done(); n++) {
           const { assets, added } = await page('ASCENDING', offset);
@@ -423,13 +446,18 @@ class ICloud {
           }
         }
       }
-      const out = { v: 1, at: Date.now(), count: total, items };
+      const out = { v: 4, at: Date.now(), count: total, items, zones: zones.map((z) => ({ db: z.db, zoneID: z.zoneID })) };
       try { fs.writeFileSync(this.datesFile, JSON.stringify(out)); } catch { }
       return out;
     })();
     try { return await this.dating; } finally { this.dating = null; }
   }
-  loadDates() { try { const d = JSON.parse(fs.readFileSync(this.datesFile, 'utf8')); return d.v === 1 ? d : null; } catch { return null; } }
+  // Where a Live Photo's video is, from the saved date list: [record, zone index, name].
+  liveHit(m, zi, name) {
+    const d = this.loadDates(), Z = d && d.zones && d.zones[zi];
+    return Z ? { m, Z, n: name, live: true } : null;
+  }
+  loadDates() { try { const d = JSON.parse(fs.readFileSync(this.datesFile, 'utf8')); return d.v >= 1 && d.v <= 4 ? d : null; } catch { return null; } }
 
   // Which iCloud video is this file? iCloud for Windows names each file after the original, adding
   // " (1)" etc. when two share a name, so match on the name and settle any tie by exact size, then
@@ -460,14 +488,16 @@ class ICloud {
   }
   // A fresh download link for the original video (links expire, so they're fetched when needed).
   async videoUrl(hit) {
-    const c = this.urls.get(hit.m);
+    // hit.live: the video part of a Live Photo, stored with the photo (field resOriginalVidComplRes).
+    const field = hit.live ? 'resOriginalVidComplRes' : 'resOriginalRes', ck = hit.m + (hit.live ? ':v' : '');
+    const c = this.urls.get(ck);
     if (c && Date.now() - c.at < 20 * 60 * 1000) return c;
     let v = null;
-    const Z = (this.index && this.index.zones && this.index.zones[hit.zi || 0]) || { db: 'private', zoneID: { zoneName: 'PrimarySync' } };
+    const Z = hit.Z || (this.index && this.index.zones && this.index.zones[hit.zi || 0]) || { db: 'private', zoneID: { zoneName: 'PrimarySync' } };
     try {
-      const data = await this.ck('lookup', { records: [{ recordName: hit.m }], zoneID: Z.zoneID, desiredKeys: ['resOriginalRes', 'resOriginalFileType', 'filenameEnc'] }, { db: Z.db });
+      const data = await this.ck('lookup', { records: [{ recordName: hit.m }], zoneID: Z.zoneID, desiredKeys: [field, 'resOriginalFileType', 'filenameEnc'] }, { db: Z.db });
       const r = (data.records || []).find((x) => x.recordName === hit.m);
-      v = r && r.fields && r.fields.resOriginalRes && r.fields.resOriginalRes.value;
+      v = r && r.fields && r.fields[field] && r.fields[field].value;
     } catch (e) { if (e.signIn || !hit.a) throw e; }
     if ((!v || !v.downloadURL) && hit.a) {
       // Otherwise ask for this one video the way the album listing does.
@@ -485,7 +515,7 @@ class ICloud {
     if (!v || !v.downloadURL) throw new Error('iCloud didn’t give a link for this video');
     const url = v.downloadURL.replace('${f}', encodeURIComponent(hit.n || 'video.mov'));
     const out = { url, size: v.size, at: Date.now() };
-    this.urls.set(hit.m, out);
+    this.urls.set(ck, out);
     return out;
   }
   // Pass the video player's byte-range requests through to Apple's servers.
@@ -494,7 +524,7 @@ class ICloud {
     const h = { 'User-Agent': UA, Origin: HOME, Referer: HOME + '/' };
     if (range) h.Range = range;
     let r = await fetch(v.url, { headers: h });
-    if (r.status === 403 || r.status === 410) { this.urls.delete(hit.m); const v2 = await this.videoUrl(hit); r = await fetch(v2.url, { headers: h }); }
+    if (r.status === 403 || r.status === 410) { this.urls.delete(hit.m + (hit.live ? ':v' : '')); const v2 = await this.videoUrl(hit); r = await fetch(v2.url, { headers: h }); }
     return r;
   }
 }

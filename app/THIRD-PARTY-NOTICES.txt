@@ -1,4 +1,4 @@
-Third-party software included in Gallery
+Third-party software included in PhotosNext
 
 ==== ONNX Runtime Web 1.31.1 ====
 (licence file not found in package: MIT per package metadata)
@@ -226,5 +226,5 @@ whether future versions of the GNU Lesser General Public License shall
 apply, that proxy's public statement of acceptance of any version is
 permanent authorization for you to choose that version for the
 Library.
-==== InsightFace buffalo_l model (downloaded by the installer, not included) ====
+==== InsightFace buffalo_l model (downloaded by PhotosNext when first needed, not included) ====
 Published by InsightFace for non-commercial research use only. See https://github.com/deepinsight/insightface

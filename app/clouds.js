@@ -1,5 +1,5 @@
 // OneDrive (personal Microsoft accounts): recorded dates and video streaming. After you sign in,
-// Gallery lists the photos and videos under the OneDrive folder you added (names, sizes, recorded
+// PhotosNext lists the photos and videos under the OneDrive folder you added (names, sizes, recorded
 // dates) so it can sort them without downloading anything, and it can stream a video that's only in
 // the cloud. Read-only: nothing in OneDrive is ever changed.
 'use strict';

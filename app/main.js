@@ -1,4 +1,4 @@
-// Gallery: a Windows photo library for iCloud Photos, OneDrive, Google Drive and other folders.
+// PhotosNext (formerly Gallery): a Windows photo library for iCloud Photos, OneDrive, Google Drive and other folders.
 // The window shows gallery.html; this process does the file work the page can't:
 // listing the library, reading files (which makes the cloud app download them),
 // download progress, and opening files in Windows. It only touches files inside the chosen folders.
@@ -6,6 +6,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, safeStorage }
 const { ICloud } = require('./icloud');
 const { videoDate } = require('./viddate');
 const { OneDrive } = require('./clouds');
+const { FaceModel } = require('./facemodel');
 const crypto = require('crypto');
 const { pathToFileURL } = require('url');
 const path = require('path');
@@ -15,6 +16,8 @@ const fsp = fs.promises;
 const { execFile, spawn } = require('child_process');
 
 app.setAppUserModelId('Gallery.iCloudPhotos');
+// Your library data stays in %APPDATA%\Gallery, the folder used since before the app was renamed.
+app.setPath('userData', path.join(app.getPath('appData'), 'Gallery'));
 // Ask Windows for the high-performance graphics card (used for finding faces).
 app.commandLine.appendSwitch('force_high_performance_gpu');
 // Lets the face engine use several CPU threads if it ever has to fall back to the processor.
@@ -106,7 +109,7 @@ let win = null;
 function createWindow() {
   win = new BrowserWindow({
     width: 1320, height: 880, minWidth: 720, minHeight: 480,
-    backgroundColor: '#131313', autoHideMenuBar: true, title: 'Gallery',
+    backgroundColor: '#131313', autoHideMenuBar: true, title: 'PhotosNext',
     icon: path.join(__dirname, 'gallery.ico'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
@@ -130,8 +133,10 @@ app.whenReady().then(() => {
         return new Response(r.body, { status: r.status, headers: h });
       } catch (e) { return new Response(String(e.message || e), { status: 502 }); }
     }
-    const p = path.resolve(__dirname, decodeURIComponent(u.pathname).replace(/^\/+/, ''));
-    if (u.host !== 'app' || !p.startsWith(__dirname + path.sep)) return new Response('Not found', { status: 404 });
+    // The face model lives in the user's data folder (see facemodel.js), not with the app.
+    const mm = u.host === 'app' && /^\/models\/arcface\/([\w.]+)$/.exec(decodeURIComponent(u.pathname));
+    const p = mm ? faceModel().file(mm[1]) : path.resolve(__dirname, decodeURIComponent(u.pathname).replace(/^\/+/, ''));
+    if (!p || (!mm && (u.host !== 'app' || !p.startsWith(__dirname + path.sep)))) return new Response('Not found', { status: 404 });
     const r = await net.fetch(pathToFileURL(p).toString());
     return new Response(r.body, { status: r.status, headers: { 'content-type': MIME[path.extname(p).toLowerCase()] || 'application/octet-stream', 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' } });
   });
@@ -155,20 +160,21 @@ ipcMain.handle('icloud:code', icTry(async (e, code) => {
   if (r.ok) ic().buildIndex((n) => { try { e.sender.send('icloud-index', n); } catch { } }).then(() => { try { e.sender.send('icloud-index', -1); } catch { } }).catch(() => { });
   return r;
 }));
-// Recorded dates for the whole library from iCloud: the saved list, or a fresh one when asked.
-ipcMain.handle('icloud:dates', icTry(async (e, maxAge) => {
+// Recorded dates from iCloud. mode 'saved': the list already on this PC (no network); 'new': add
+// what's new in iCloud to it; 'full': fetch the whole list again.
+ipcMain.handle('icloud:dates', icTry(async (e, mode) => {
   const I = ic();
   if (!I.status().signedIn) return { error: 'Not signed in', off: true };
   let d = I.loadDates();
-  if (!d || Date.now() - d.at > (maxAge || 0)) {
-    try { d = await I.buildDateIndex((n, total) => { try { e.sender.send('icloud-dates', n, total); } catch { } }); }
+  if (mode !== 'saved' || !d) {
+    try { d = await I.buildDateIndex((n, total) => { try { e.sender.send('icloud-dates', n, total); } catch { } }, { newOnly: mode === 'new' && !!d }); }
     catch (err) { if (!d) throw err; } // keep using the saved list if iCloud can't be reached
   }
-  return { at: d.at, count: d.count, items: d.items };
+  return { v: d.v, at: d.at, count: d.count, items: d.items };
 }));
 // ---- OneDrive (see clouds.js) ----
 // Google Drive needs no sign-in: Google Drive for desktop streams files on demand and can fetch just
-// part of a file, so Gallery reads its folder like any other (see 'readhead' below).
+// part of a file, so PhotosNext reads its folder like any other (see 'readhead' below).
 // The app registrations (client IDs) for signing in live in oauth-config.json beside this file.
 let OCFG = {}; try { OCFG = JSON.parse(fs.readFileSync(path.join(__dirname, 'oauth-config.json'), 'utf8')); } catch { OCFG = {}; }
 const openAuth = (url) => shell.openExternal(url);
@@ -223,6 +229,18 @@ ipcMain.handle('icloud:video', icTry(async (_e, rel, size) => {
   if (!I.status().signedIn) return { error: 'Not signed in', signIn: true, off: true };
   const hit = await I.findVideo(rel, size);
   if (!hit) return { error: 'This video isn’t in your iCloud Photos list' };
+  await I.videoUrl(hit);
+  const id = crypto.randomUUID();
+  streams.set(id, hit);
+  if (streams.size > 50) streams.delete(streams.keys().next().value);
+  return { url: 'gal://stream/' + id };
+}));
+// A Live Photo's video, streamed from iCloud (iCloud for Windows doesn't save these as files).
+ipcMain.handle('icloud:live', icTry(async (_e, m, zi, name) => {
+  const I = ic();
+  if (!I.status().signedIn) return { error: 'Not signed in', signIn: true, off: true };
+  const hit = I.liveHit(String(m), Number(zi), String(name || 'live.mov'));
+  if (!hit) return { error: 'This Live Photo isn’t in your iCloud Photos list yet' };
   await I.videoUrl(hit);
   const id = crypto.randomUUID();
   streams.set(id, hit);
@@ -483,7 +501,7 @@ app.on('before-quit', () => {
 
 // Windows' own thumbnail for a file, from the same thumbnail service File Explorer uses.
 // For iCloud files that's the preview iCloud provides, so nothing is downloaded.
-// A small PowerShell process does the Windows call; Gallery talks to it over stdin/stdout.
+// A small PowerShell process does the Windows call; PhotosNext talks to it over stdin/stdout.
 const THUMB_PS = String.raw`
 $ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
@@ -570,7 +588,15 @@ function startSlot(sl) {
   return sl.ready;
 }
 function windowsAttrs(p) { return windowsThumb(p, 'A', 5000); }
+// The helper processes (Windows PowerShell, about 80 MB each) are closed after a minute and a half
+// with nothing to do, and started again when the next preview is needed.
+let thumbIdle = null;
+function thumbsIdleLater() {
+  clearTimeout(thumbIdle);
+  thumbIdle = setTimeout(() => { for (const sl of thumbSlots) if (sl.proc && !sl.wait.size) { sl.starts = 0; try { sl.proc.kill(); } catch { } } }, 90000);
+}
 async function windowsThumb(p, size, timeout) {
+  thumbsIdleLater();
   // Use the least busy process; start the first one straight away and the rest as they're needed.
   const sl = thumbSlots.reduce((a, b) => (b.wait.size < a.wait.size ? b : a));
   let ok = await startSlot(sl), use = sl;
@@ -578,7 +604,7 @@ async function windowsThumb(p, size, timeout) {
   return new Promise((res) => {
     const id = String(++thumbSeq);
     const t = setTimeout(() => { use.wait.delete(id); res(null); }, timeout || 20000);
-    use.wait.set(id, (b) => { clearTimeout(t); res(b); });
+    use.wait.set(id, (b) => { clearTimeout(t); thumbsIdleLater(); res(b); });
     use.proc.stdin.write(id + '\t' + (size || 440) + '\t' + p + '\n', 'utf8');
   });
 }
@@ -587,13 +613,20 @@ ipcMain.handle('shellthumb', async (_e, rel, size) => {
   const s = Math.max(96, Math.min(1600, Number(size) || 440));
   return windowsThumb(p, s);
 });
-// Face recognition model files, shipped with the app (manifest + weights).
-const MODELS = ['ssd_mobilenetv1_model', 'face_landmark_68_model', 'face_recognition_model'];
-ipcMain.handle('model', async (_e, name) => {
-  if (!MODELS.includes(name)) throw new Error('unknown model');
-  const dir = path.join(__dirname, 'models');
-  const manifest = JSON.parse(await fsp.readFile(path.join(dir, name + '-weights_manifest.json'), 'utf8'));
-  const bin = await fsp.readFile(path.join(dir, name + '.bin'));
-  return { manifest, bin };
+// ---- Face recognition model: downloaded on first use, with the user's say-so ----
+let fm = null;
+const faceModel = () => (fm ||= Object.assign(new FaceModel({
+  dir: path.join(app.getPath('userData'), 'models', 'arcface'),
+  legacy: path.join(__dirname, 'models', 'arcface'), // put there by the 1.0–1.1 installers
+  fetch: (u, o) => net.fetch(u, o),
+}), { onProgress: (st) => { if (win && !win.isDestroyed()) win.webContents.send('facemodel', st); } }));
+ipcMain.handle('facemodel:status', () => faceModel().status());
+ipcMain.handle('facemodel:get', async () => { try { await faceModel().get(); return { ok: true }; } catch (e) { return { ok: false, error: String(e.message || e) }; } });
+// Open a file in its usual app, or show it selected in File Explorer.
+ipcMain.handle('shell:open', async (_e, rel) => {
+  let p; try { p = full(rel); } catch { return 'This file isn’t in one of your folders.'; }
+  const err = await shell.openPath(p);
+  return err ? `Windows couldn’t open it: ${err}` : '';
 });
+ipcMain.handle('shell:show', (_e, rel) => { try { shell.showItemInFolder(full(rel)); return ''; } catch { return 'This file isn’t in one of your folders.'; } });
 app.on('will-quit', () => { for (const sl of thumbSlots) if (sl.proc) { try { sl.proc.kill(); } catch { } } });

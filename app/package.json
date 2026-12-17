@@ -1,8 +1,8 @@
 {
   "name": "gallery",
-  "productName": "Gallery",
-  "version": "1.1.1",
-  "description": "Gallery: browse your iCloud Photos on Windows",
+  "productName": "PhotosNext",
+  "version": "1.3.4",
+  "description": "PhotosNext: your photo library on Windows",
   "main": "main.js",
   "private": true
 }

@@ -1,7 +1,7 @@
 // Sign-in for OneDrive: the standard "app on your PC" OAuth flow.
-// Gallery opens the provider's own sign-in page in your web browser; after you approve, the browser
+// PhotosNext opens the provider's own sign-in page in your web browser; after you approve, the browser
 // returns to a one-off address on this PC (http://127.0.0.1 or http://localhost with a random port)
-// that Gallery listens on for that moment only. PKCE protects the exchange. Gallery never sees your
+// that PhotosNext listens on for that moment only. PKCE protects the exchange. PhotosNext never sees your
 // password. Only the resulting tokens are kept, encrypted by Windows (Electron safeStorage).
 'use strict';
 const crypto = require('crypto');
@@ -31,7 +31,7 @@ class OAuthSession {
 
   // Opens the browser and waits (up to 5 minutes) for you to finish signing in.
   signIn() {
-    if (!this.configured()) return Promise.resolve({ error: `${this.o.name} sign-in isn’t set up in this copy of Gallery.` });
+    if (!this.configured()) return Promise.resolve({ error: `${this.o.name} sign-in isn’t set up in this copy of PhotosNext.` });
     if (this.pending) this.pending.cancel();
     return new Promise((resolve) => {
       const verifier = b64url(crypto.randomBytes(48));
@@ -46,17 +46,17 @@ class OAuthSession {
         const err = u.searchParams.get('error');
         if (err || u.searchParams.get('state') !== state || !u.searchParams.get('code')) {
           res.writeHead(400, { 'content-type': 'text/html; charset=utf-8' });
-          res.end(page('Sign-in didn’t finish', 'You can close this tab and try again from Gallery.'));
+          res.end(page('Sign-in didn’t finish', 'You can close this tab and try again from PhotosNext.'));
           return finish({ error: err === 'access_denied' ? 'Sign-in was cancelled.' : (u.searchParams.get('error_description') || err || 'Sign-in didn’t finish.') });
         }
         try {
           await this.exchange({ grant_type: 'authorization_code', code: u.searchParams.get('code'), redirect_uri: redirect, code_verifier: verifier });
           res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-          res.end(page('Signed in to Gallery', 'You can close this tab and go back to Gallery.'));
+          res.end(page('Signed in to PhotosNext', 'You can close this tab and go back to PhotosNext.'));
           finish({ ok: true });
         } catch (e) {
           res.writeHead(500, { 'content-type': 'text/html; charset=utf-8' });
-          res.end(page('Sign-in didn’t finish', 'You can close this tab and try again from Gallery.'));
+          res.end(page('Sign-in didn’t finish', 'You can close this tab and try again from PhotosNext.'));
           finish({ error: String(e.message || e) });
         }
       });
